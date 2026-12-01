@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3rdEYE · Filings &amp; Deals</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>👁️</text></svg>">
+<style>
+:root { color-scheme: light; --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --base:#c2c2c2;
+  --ring:rgba(11,11,11,.10); --s1:#257de0; --sell:#ec4647; --chip:#eef3fa; --wash:rgba(37,125,224,.08); --focus:#257de0; --good:#006c10; --bad:#c42b2c; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --base:#474747;
+  --ring:rgba(255,255,255,.10); --s1:#338ced; --sell:#eb6263; --chip:#1c2633; --wash:rgba(51,140,237,.14); --focus:#519ced; --good:#53c556; --bad:#eb6263; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button, select, input { font: inherit; color: inherit; }
+a { color: var(--s1); }
+.top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px max(16px, env(safe-area-inset-left)); background: var(--surface); border-bottom: 1px solid var(--ring); }
+.brand { font-size: 17px; white-space: nowrap; }
+.brand small { color: var(--ink2); font-size: 12px; margin-left: 4px; }
+.tabs { display: flex; gap: 4px; background: var(--page); padding: 3px; border-radius: 10px; border: 1px solid var(--ring); }
+.tabs button { border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--ink2); }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px var(--ring); }
+.upd { margin-left: auto; color: var(--ink2); font-size: 12px; }
+main { max-width: 1240px; margin: 0 auto; padding: 14px max(12px, env(safe-area-inset-left)) 40px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
+.f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.f label { font-size: 11px; color: var(--ink2); text-transform: uppercase; letter-spacing: .03em; }
+.f select, .f input[type=date], .f input[type=search] { height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ring); background: var(--surface); min-width: 0; }
+.f input[type=search] { width: 220px; max-width: 100%; }
+.f.grow { flex: 1 1 200px; } .f.grow input { width: 100%; }
+.chk { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ring); background: var(--surface); cursor: pointer; white-space: nowrap; }
+.btn { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--ring); background: var(--surface); cursor: pointer; }
+.btn:hover, .chk:hover { background: var(--wash); }
+.active-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 99px; background: var(--chip); font-size: 12px; }
+.pill button { border: 0; background: transparent; cursor: pointer; width: 22px; height: 22px; border-radius: 99px; color: var(--ink2); }
+.pill button:hover { background: var(--wash); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 12px 14px; }
+.kpi .l { color: var(--ink2); font-size: 12px; }
+.kpi .v { font-size: 26px; font-weight: 650; margin-top: 2px; }
+.kpi .s { color: var(--ink2); font-size: 12px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.card h3 { margin: 0; font-size: 15px; }
+.card .note { margin: 2px 0 10px; color: var(--ink2); font-size: 12px; }
+.empty { color: var(--ink2); padding: 12px 0; margin: 0; }
+.legend { display: flex; gap: 14px; margin: 0 0 8px; font-size: 12px; color: var(--ink2); }
+.legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.hbars { display: flex; flex-direction: column; gap: 2px; }
+.hrow { display: grid; grid-template-columns: minmax(90px, 38%) 1fr; align-items: center; gap: 10px; padding: 3px 6px; margin: 0 -6px; border: 0; border-radius: 6px; background: transparent; text-align: left; width: calc(100% + 12px); }
+button.hrow { cursor: pointer; }
+button.hrow:hover { background: var(--wash); }
+.hrow.on { background: var(--wash); box-shadow: inset 3px 0 0 var(--s1); }
+.hlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.track { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bar { display: flex; gap: 2px; height: 14px; min-width: 2px; }
+.seg { display: block; height: 100%; min-width: 2px; }
+.bar .seg:last-child { border-radius: 0 4px 4px 0; }
+.hrow:hover .seg, .col:hover .cbar { filter: brightness(1.12); }
+.val { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cols { position: relative; height: 170px; display: flex; align-items: flex-end; gap: 2px; padding: 0 0 22px 34px; }
+.cols .gl { position: absolute; left: 34px; right: 0; border-top: 1px solid var(--grid); }
+.cols .gl span { position: absolute; left: -34px; top: -8px; width: 30px; text-align: right; font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.cols .gl.base { border-top-color: var(--base); }
+.col { position: relative; flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 4px; }
+.cbar { width: min(24px, 70%); background: var(--s1); border-radius: 4px 4px 0 0; min-height: 1px; }
+.col .xl { position: absolute; bottom: -20px; font-size: 11px; color: var(--ink2); white-space: nowrap; }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 9px; box-shadow: 0 4px 14px rgba(0,0,0,.18); font-size: 12px; max-width: 260px; }
+.tip b { display: block; font-size: 14px; }
+.tip span { color: var(--ink2); }
+.rows { display: flex; flex-direction: column; }
+.r { display: grid; grid-template-columns: 92px minmax(150px, 1.1fr) 132px 92px minmax(220px, 2.4fr) 70px; gap: 12px; align-items: start; padding: 10px 4px; border-top: 1px solid var(--grid); }
+.r.head { color: var(--ink2); font-size: 12px; border-top: 0; padding-top: 0; }
+.r .t { color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.r .co b, .r .co .nm { display: block; }
+.meta { color: var(--ink2); font-size: 12px; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 99px; background: var(--chip); font-size: 12px; line-height: 1.5; }
+.badge { font-weight: 650; white-space: nowrap; }
+.badge small { display: block; font-weight: 400; color: var(--ink2); font-size: 11px; white-space: normal; }
+.sum .fact { font-weight: 560; }
+.sum .sz { margin-top: 2px; }
+.sum .why, .sum .watch { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+.lnk a { display: block; font-size: 12px; white-space: nowrap; }
+.dr { grid-template-columns: 70px minmax(140px, 1.2fr) minmax(170px, 1.4fr) 70px 60px 92px 74px 96px; }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.buy { color: var(--good); font-weight: 600; } .sell { color: var(--bad); font-weight: 600; }
+.more { margin: 10px auto 0; display: block; }
+.foot { color: var(--ink2); font-size: 12px; text-align: center; margin-top: 18px; }
+.loading { opacity: .55; transition: opacity .2s; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .r, .dr { grid-template-columns: 1fr auto; gap: 4px 10px; padding: 12px 2px; }
+  .r.head { display: none; }
+  .r .t { grid-column: 1; } .r .bdg { grid-column: 2; grid-row: 1; text-align: right; }
+  .r .co, .r .catc, .r .sum, .r .lnk { grid-column: 1 / -1; }
+  .r .lnk a { display: inline; margin-right: 14px; }
+  .dr > .num { grid-column: auto; text-align: left; }
+  .f input[type=search] { width: 100%; }
+  .f.grow { flex-basis: 100%; }
+}
+@media (max-width: 480px) { .kpi .v { font-size: 22px; } .hrow { grid-template-columns: minmax(80px, 42%) 1fr; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">👁️ <b>3rdEYE</b><small>NSE + BSE</small></div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" id="tab-filings" aria-selected="true" aria-controls="v-filings">Filings</button>
+    <button role="tab" id="tab-deals" aria-selected="false" aria-controls="v-deals">Bulk &amp; Block</button>
+  </nav>
+  <div class="upd" id="upd">Loading…</div>
+</header>
+<main>
+  <section id="v-filings" role="tabpanel" aria-labelledby="tab-filings">
+    <div class="filters" id="ff"></div>
+    <div class="active-filters" id="fpills"></div>
+    <div class="kpis" id="fk"></div>
+    <div class="grid">
+      <div class="card"><h3>Filings by category</h3><p class="note">Tap a bar to filter. Counts follow every other filter.</p><div class="hbars" id="c-cat"></div></div>
+      <div class="card"><h3>Filings by industry</h3><p class="note">Top 14 industries. Tap to filter.</p><div class="hbars" id="c-ind"></div></div>
+      <div class="card wide"><h3 id="c-trend-t">Filings over time</h3><p class="note" id="c-trend-n"></p><div class="cols" id="c-trend" role="img"></div></div>
+    </div>
+    <div class="card"><h3>Filings <span class="meta" id="fcount"></span></h3><div class="rows" id="ftable"></div><button class="btn more" id="fmore" hidden>Show 100 more</button></div>
+  </section>
+  <section id="v-deals" role="tabpanel" aria-labelledby="tab-deals" hidden>
+    <div class="filters" id="df"></div>
+    <div class="kpis" id="dk"></div>
+    <div class="grid">
+      <div class="card"><h3>Deal value by industry</h3><p class="note">Buy + sell value, ₹ crore.</p><div class="hbars" id="c-dind"></div></div>
+      <div class="card"><h3>Top companies</h3><p class="note">By deal value, ₹ crore.</p><div class="hbars" id="c-dco"></div></div>
+      <div class="card wide"><h3>Most active investors</h3><p class="note">By deal value, ₹ crore. Tap to filter.</p><div class="hbars" id="c-dinv"></div></div>
+    </div>
+    <div class="card"><h3>Deals <span class="meta" id="dcount"></span></h3><div class="rows" id="dtable"></div><button class="btn more" id="dmore" hidden>Show 100 more</button></div>
+  </section>
+  <p class="foot">Data: NSE &amp; BSE, collected by your iPhone (3rdEYE) and saved to GitHub. 3rdEYE summaries are research signals from filings, not investment advice.</p>
+</main>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script>
+(() => {
+"use strict";
+// ===== 3rdEYE filing categories — one engine shared by the iPhone script and the dashboard =====
+// Order of trust: the exchange's own subject line (standardised by NSE/BSE) → what 3rdEYE read in the
+// filing PDF (brain type) → the headline text. Vague subjects ("General Updates", "Press Release",
+// "Outcome of Board Meeting") are decided by the PDF/headline, never by the subject.
+const CATS = [
+  "Results", "Order Wins", "Business Updates", "Capacity / New Ventures", "Acquisitions / Mergers",
+  "JV / Agreements", "Fund Raising", "Open Offer / Delisting", "Buyback", "Bonus / Split / Dividend",
+  "Credit Rating", "Presentations / Concalls", "Management Change", "Insider / SAST / Pledge",
+  "Pharma Regulatory", "Legal / Tax / Regulatory", "Default / Insolvency / Fraud", "Incidents",
+  "Orders Cancelled", "Loans / Guarantees", "Clarifications", "Board Meeting Intimation",
+  "Board Meeting Outcome", "Shareholder Meetings", "Press Release / Other", "Compliance / Routine",
+];
+const CAT_RULES = [
+  ["Compliance / Routine", /trading window|loss of (?:share )?certificates?|duplicate (?:share )?certificate|issue of duplicate|newspaper|address change|change (?:in|of) (?:the )?(?:corporate |registered )?(?:office )?address|registrar|share transfer agent|\brta\b|\bsta\b|compliance certificate|certificate under reg|reg(?:ulation)?\.?\s?74|reg(?:ulation)?\.?\s?40\s?\(?9|monitoring agency|\besops?\b|\besos\b|\besps\b|stock options?|employee stock|committee meeting updates?|statement of deviation|investor complaints|interest payment|redemption of|non.?convertible debenture|\bncds?\b|commercial paper|\bkyc\b|transmission of shares|reappointment of (?:the )?(?:rta|registrar)|imposition of fines? by (?:the )?(?:stock )?exchanges?|fines? (?:imposed )?by (?:nse|bse|stock exchanges?)|regulation\s*30\s*\(5\)|authori[sz]ed (?:key managerial personnel|kmps?|persons?) (?:for|to) determin|regulation\s*57\b|reg\.?\s*57\b|regulation\s*(?:46|62)\b|structured digital database|\bsdd\b|certificate (?:of|for) (?:payment|interest)|change in (?:the )?name of (?:the )?(?:rta|registrar)/i],
+  ["Shareholder Meetings", /shareholders? meeting|\bagm\b|\begm\b|annual general meeting|extra.?ordinary general meeting|postal ballot|e-?voting|scrutini[sz]er|voting results?|agm\/egm|court convened meeting|book closure/i],
+  ["Board Meeting Intimation", /board meeting intimation|prior intimation|intimation of (?:the )?board meeting|board meeting (?:is )?(?:to be held|scheduled)|notice of (?:the )?board meeting|meeting of (?:the )?board of directors (?:is )?scheduled/i],
+  ["Results", /financial results?|integrated filing.{0,10}financ|quarterly results?|^result\b|reasons for delayed.{0,40}(?:results|financial)|limited review report|results for the (?:quarter|period|half)/i],
+  ["Orders Cancelled", /rescission|termination of (?:the )?(?:order|contract|agreement)|cancell?ation of (?:the )?(?:order|contract|loa)|order (?:cancelled|terminated)/i],
+  ["Order Wins", /bagging|receiving of orders?|receipt of orders?|award(?:ing)? of (?:orders?|contracts?)|order\(s\)\/contract|letters? of (?:award|acceptance|intent)|notifications? of award|work orders?|purchase orders?|(?:bags|bagged|secures?|secured|wins?|won|receives?|received) (?:an? |the |new |two |three |\d+ |multiple |repeat |major |large )*(?:orders?|contracts?|mandates?)|orders? (?:worth|valued|aggregating)|lowest bidder|declared (?:as )?(?:the )?l-?1\b/i],
+  ["Buyback", /buy\s?-?back/i],
+  ["Fund Raising", /rights issue|rights entitlement/i],
+  ["Open Offer / Delisting", /open offer|delisting|takeover (?:bid|offer)|letter of offer|manager to the (?:open )?offer|detailed public statement|public announcement.{0,60}(?:sast|takeover|substantial acquisition)/i],
+  ["Business Updates", /business updates?|monthly (?:sales|business|operational)|operational updates?|sales updates?|production updates?|(?:total|monthly|domestic|export) sales (?:of|for|in)|units? sold|\bsells? (?:homes|units|flats|apartments)|sold (?:homes|units|flats|apartments)|(?:sales )?bookings? (?:of|worth|for)|pre-?sales|dispatch(?:es)? (?:of|for|in)|volumes? (?:for|in) (?:the )?month|\baum\b (?:grew|rose|crossed)|disbursements? (?:of|for|in)/i],
+  ["Capacity / New Ventures", /commencement of (?:commercial )?(?:production|operations?)|commercial (?:production|operations?)|capacity (?:addition|expansion|enhancement|utili[sz]ation)|expansion|product launch|launch(?:es|ed)? (?:of )?(?:a |an |the |its )?(?:new )?\w+|new (?:plant|facility|unit|product|store|terminal|route|service|business|vertical)|start(?:s|ed)? (?:\w+ ){0,3}operations|commence[sd]? (?:\w+ ){0,3}operations|inaugurat|commission(?:ed|ing)|greenfield|brownfield|diversification|enters? (?:into )?(?:the )?(?:\w+ ){0,2}(?:market|business|segment)/i],
+  ["Acquisitions / Mergers", /acquisition|acquir(?:e|es|ed|ing) (?:a |an |the )?(?:\d+(?:\.\d+)?%|stake|majority|controlling|business|company|entity|shares|equity)|amalgamation|merger|demerger|scheme of arrangement|sale or disposal|disinvest|divest|slump sale|sale of (?:the )?(?:business|undertaking|division|stake|subsidiary)|strategic investment|investment in (?:the )?(?:equity|shares|subsidiary|associate)/i],
+  ["Fund Raising", /issue of securities|allotment of securities|allotment of (?:equity|shares|warrants|convertible)|preferential|qualified institutions?|\bqip\b|rights issue|warrants?\b|fund raising|raising of funds|\bfccb\b|foreign currency convertible|alteration of capital|\bipo\b|red herring|prospectus|equity infusion/i],
+  ["JV / Agreements", /agreements?|memorandum of understanding|\bmou\b|joint venture|\bjv\b|collaboration|tie-?up|partnership|licen[cs]e agreement|term sheet/i],
+  ["Loans / Guarantees", /guarantee|indemnity|surety|inter.?corporate (?:loan|deposit)|loans? (?:to|given)|creation of charge/i],
+  ["Presentations / Concalls", /analysts?\b|institutional investors?|con\.? ?call|conference call|earnings? call|investor presentation|investors? meet|transcript|audio recording|plant visit|investor day|roadshow/i],
+  ["Credit Rating", /credit rating|\brating (?:action|assigned|reaffirmed|revised|upgrade|downgrade)|\b(?:crisil|icra|care ratings|india ratings|acuit[eé]|brickwork|infomerics)\b/i],
+  ["Bonus / Split / Dividend", /bonus|stock split|sub-?division|split of (?:equity )?shares|dividend|record date|corp\.? action/i],
+  ["Insider / SAST / Pledge", /insider trading|\bsast\b|trading plan|regulation\s*29|regulation\s*31|substantial acquisition|pledge|encumbrance|reg(?:ulation)?\.?\s?7\s?\(2\)|form c\b/i],
+  ["Pharma Regulatory", /usfda|us fda|\bfda\b|establishment inspection|warning letter|form 483|import alert|\banda\b|cdsco|\bema\b|\bmhra\b|drug (?:approval|controller)/i],
+  ["Legal / Tax / Regulatory", /delay\/default in the payment of fines|fines?\/penalt|dues (?:etc\.? )?to (?:the )?authorit|action\(s\) (?:taken|initiated)|orders? passed|litigation|dispute|penalt|\bfines?\b|\btax\b|\bgst\b|show cause|sebi (?:order|adjudicat\w*|show cause|investigation|settlement|interim order)|licen[cs]es? (?:granted|withdrawn|suspended|cancell?ed|surrendered)|granting\/withdrawal|regulatory approvals?|approval (?:from|of) (?:the )?(?:rbi|sebi|cci|nclt|government)|court|tribunal|arbitration|\bcci\b/i],
+  ["Default / Insolvency / Fraud", /defaults? (?:on|in) (?:the )?(?:payment|repayment)|disclosure of defaults?|default (?:in|on) (?:interest|principal)|insolvency|\bcirp\b|\bnclt\b|resolution plan|liquidation|winding.?up|fraud|forensic/i],
+  ["Management Change", /change in (?:the )?(?:director|directorate|management|key managerial|auditor|company secretary|compliance officer|senior management|statutory auditor|chief)|resignation|appointment|cessation|retirement|re-?appoint|\bkmp\b|\bsmp\b|managing director|chief (?:executive|financial|operating)/i],
+  ["Incidents", /\bfire\b|accident|explosion|\bstrike\b(?!\s*price)|lock.?out|cyber|ransomware|natural calamit|force majeure|flood|disruption|shutdown/i],
+  ["Clarifications", /spurt in volume|price movement|rumou?r|clarification|movement in (?:the )?price/i],
+];
+const VAGUE_SUBJECT = /^\s*(?:general updates?|updates?|press release|media release|others?|any other information|disclosure of material issue|company update(?: · general)?|board meeting · outcome of board meeting|outcome of (?:the )?board meeting|intimation under regulation 30|disclosure under regulation 30|announcement under regulation 30)\s*$/i;
+// what the 3rdEYE brain found in the filing PDF → category
+const TYPE_CAT = {
+  "Order win": "Order Wins", "New capacity": "Capacity / New Ventures", "Business update": "Business Updates", "Record": "Business Updates",
+  "Deal / M&A": "Acquisitions / Mergers", "Divestment": "Acquisitions / Mergers", "Agreement": "JV / Agreements",
+  "Fund raising": "Fund Raising", "Promoter infusion": "Fund Raising", "Results": "Results", "Buyback": "Buyback",
+  "Open offer": "Open Offer / Delisting", "Open offer update": "Open Offer / Delisting", "Open offer (as buyer)": "Open Offer / Delisting", "Delisting offer": "Open Offer / Delisting",
+  "Bonus / split": "Bonus / Split / Dividend", "Dividend": "Bonus / Split / Dividend",
+  "Rating upgrade": "Credit Rating", "Rating downgrade": "Credit Rating",
+  "Auditor resigns": "Management Change", "Top exit": "Management Change", "Director exit": "Management Change",
+  "Default": "Default / Insolvency / Fraud", "Default (continuing)": "Default / Insolvency / Fraud", "Insolvency": "Default / Insolvency / Fraud", "Fraud / raid": "Default / Insolvency / Fraud",
+  "Late fines/dues": "Legal / Tax / Regulatory", "Tax / legal demand": "Legal / Tax / Regulatory",
+  "Pharma approval": "Pharma Regulatory", "Pharma setback": "Pharma Regulatory", "Disruption": "Incidents",
+  "Promoter buying": "Insider / SAST / Pledge", "Promoter selling": "Insider / SAST / Pledge", "Insider buying": "Insider / SAST / Pledge",
+  "Insider selling": "Insider / SAST / Pledge", "Insider disclosure": "Insider / SAST / Pledge", "Pledge invoked": "Insider / SAST / Pledge",
+  "Pledge created": "Insider / SAST / Pledge", "Pledge released": "Insider / SAST / Pledge", "Promoter stake up": "Insider / SAST / Pledge",
+  "Promoter stake down": "Insider / SAST / Pledge", "Big holder sells": "Insider / SAST / Pledge", "5%+ holder buys": "Insider / SAST / Pledge",
+  "ESG rating": "Press Release / Other",
+};
+const STRONG_HEAD = /^(Open Offer|Buyback|Results|Order Wins|Orders Cancelled|Acquisitions|Fund Raising|Business Updates|Shareholder Meetings|Compliance|Board Meeting Intimation|Credit Rating|Presentations|Default|Bonus)/;
+const HEAD_PREFIX = /^.{0,120}?has (?:informed|submitted(?: to)?)(?: the)? (?:exchanges?|bse|nse)(?: a copy of| about| regarding| that)?\s*/i;
+const cleanHeadline = h => String(h || "").replace(HEAD_PREFIX, "").replace(/^['"\s]+|['"\s]+$/g, "");
+function catFromText(t) { for (const [cat, re] of CAT_RULES) if (re.test(t)) return cat; return null; }
+function catOf(x) {
+  if (x.k === "insider" || x.k === "sast" || x.k === "pledge") return "Insider / SAST / Pledge";
+  if (x.k === "results") return "Results";
+  if (x.k === "bulk" || x.k === "block") return "Bulk / Block Deals";
+  const s = String(x.s || "").trim(), h = cleanHeadline(x.h);
+  const b = x.b || x.brain || {};
+  const ty = b.ty || b.type || null;
+  const routineHead = /^Compliance/.test(catFromText(h) || "");
+  if (s && !VAGUE_SUBJECT.test(s)) {
+    let cat = catFromText(s);
+    if (cat) {
+      // an allotment or update whose headline is plainly routine (ESOPs, RTA, newspaper) stays routine
+      if (routineHead && /^(Fund Raising|Press Release|JV \/ Agreements|Management Change|Presentations)/.test(cat)) return "Compliance / Routine";
+      // the brain read the PDF and found something bigger behind a generic subject
+      if (/^(JV \/ Agreements|Capacity|Press Release|Clarifications)/.test(cat) && ty && TYPE_CAT[ty] && /^(Order Wins|Acquisitions|Fund Raising|Open Offer|Buyback|Default|Results)/.test(TYPE_CAT[ty])) return TYPE_CAT[ty];
+      return cat;
+    }
+  }
+  // vague subject: an explicit headline first (exchange wording), then what the PDF said, then any headline hint
+  const fromHead = catFromText(h);
+  if (fromHead && STRONG_HEAD.test(fromHead)) return fromHead;
+  if (ty && TYPE_CAT[ty]) return TYPE_CAT[ty];
+  if (fromHead) return fromHead;
+  if (/outcome of (?:the )?board meeting/i.test(s)) return "Board Meeting Outcome";
+  return "Press Release / Other";
+}
+
+const P = new URLSearchParams(location.search);
+const REPO = P.get("repo") || "yp-lion/3rdEye-feed";
+const BASE = P.get("base") || `https://raw.githubusercontent.com/${REPO}/main/`;
+const $ = s => document.querySelector(s);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // India date
+const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const fmtDay = d => d ? `${d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]}` : "";
+const fmtTime = t => t ? `${fmtDay(t.slice(0, 10))} · ${t.slice(11, 16)}` : "";
+const inr = n => n == null || !isFinite(n) ? "–" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2 });
+const cr = n => n == null || !isFinite(n) ? "–" : `₹${inr(n)} cr`;
+const BUCKET = { A: "🔴", B: "🟡", C: "⚪" };
+const ROUTINE = new Set(["Compliance / Routine", "Shareholder Meetings"]);
+const MC = { micro: [0, 100, "Below ₹100 cr"], small: [100, 1000, "₹100–1,000 cr"], mid: [1000, 10000, "₹1,000–10,000 cr"], large: [10000, 100000, "₹10,000 cr–1 lakh cr"], mega: [100000, 1e12, "Above ₹1 lakh cr"] };
+
+const D = { index: null, co: {}, filings: new Map(), deals: new Map() };
+const S = {
+  tab: "filings",
+  f: { preset: "today", from: "", to: "", bucket: "all", cat: "", ind: "", ex: "all", mc: "all", q: "", hideRoutine: true, shown: 100 },
+  d: { preset: "latest", from: "", to: "", kind: "all", side: "all", intra: "N", prop: "N", inst: "all", ind: "", q: "", inv: "", shown: 100 },
+};
+
+async function getJSON(path) {
+  const url = BASE + path + (BASE.startsWith("http") ? `?v=${Math.floor(Date.now() / 120000)}` : "");
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+}
+async function loadDays(kind, days) {
+  const store = kind === "filings" ? D.filings : D.deals, need = days.filter(d => !store.has(d));
+  for (let i = 0; i < need.length; i += 6) await Promise.all(need.slice(i, i + 6).map(async d => {
+    try { const f = await getJSON(`data/${kind}/${d}.json`); store.set(d, (f.items || []).map(x => prep(kind, x, d))); } catch (e) { store.set(d, []); }
+  }));
+}
+function prep(kind, x, day) {
+  const co = (x.sym && D.co[x.sym]) || {};
+  x._day = day; x._ind = co.ind || "Not classified"; x._mc = co.mc != null ? co.mc : null; x._co = co;
+  if (kind === "filings") {
+    x._cat = catOf(x);
+    x._sme = /SME/.test(x.ex || "") || !!co.sme;
+    x._head = cleanHeadline(x.h) || x.s || "";
+    x._text = [x.c, x.sym, x.bse, x.s, x.h, x._cat, x._ind, x.b && x.b.fact, x.b && x.b.ty].join(" ").toLowerCase();
+  } else {
+    x.v = x.v != null ? x.v : (x.q && x.p ? x.q * x.p / 1e7 : 0);
+    x.cl = String(x.cl || "").replace(/[.,]+(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
+    x._text = [x.c, x.sym, x.cl, x._ind].join(" ").toLowerCase();
+  }
+  return x;
+}
+const availDays = kind => Object.keys((D.index && D.index[kind]) || {}).sort();
+function rangeFor(kind) {
+  const f = kind === "filings" ? S.f : S.d, av = availDays(kind), t = today();
+  if (f.preset === "custom") return [f.from || av[0] || t, f.to || t];
+  if (kind === "filings") {
+    if (f.preset === "today") return [t, t];
+    if (f.preset === "yesterday") return [addDays(t, -1), addDays(t, -1)];
+    if (f.preset === "7d") return [addDays(t, -6), t];
+    if (f.preset === "30d") return [addDays(t, -29), t];
+    return [av[0] || t, av[av.length - 1] || t];
+  }
+  const last = av[av.length - 1] || t;
+  if (f.preset === "latest") return [last, last];
+  if (f.preset === "5d") { const sl = av.slice(-5); return [sl[0] || last, last]; }
+  if (f.preset === "30d") return [addDays(last, -29), last];
+  return [av[0] || t, last];
+}
+const daysIn = (kind, [a, b]) => availDays(kind).filter(d => d >= a && d <= b);
+
+// ---------- controls ----------
+function sel(label, value, options, onchange, attrs) {
+  const s = el("select", { "aria-label": label, ...(attrs || {}), onchange: e => onchange(e.target.value) }, options.map(([v, t]) => el("option", { value: v, selected: v === value, text: t })));
+  return el("div", { class: "f" }, el("label", { text: label }), s);
+}
+function dateInputs(f, rerender) {
+  if (f.preset !== "custom") return [];
+  const mk = (lab, key) => el("div", { class: "f" }, el("label", { text: lab }), el("input", { type: "date", value: f[key], onchange: e => { f[key] = e.target.value; f.shown = 100; rerender(); } }));
+  return [mk("From", "from"), mk("To", "to")];
+}
+function buildFilingFilters(cats, inds) {
+  const f = S.f, box = $("#ff"), rr = () => renderFilings(true);
+  const set = (k, v) => { f[k] = v; f.shown = 100; rr(); };
+  box.replaceChildren(
+    sel("Date", f.preset, [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["all", "All saved days"], ["custom", "Custom range…"]], v => { f.preset = v; f.shown = 100; if (v === "custom") { const [a, b] = rangeFor("filings"); f.from = f.from || a; f.to = f.to || b; } rr(); }),
+    ...dateInputs(f, rr),
+    sel("3rdEYE", f.bucket, [["all", "All filings"], ["AB", "🔴 + 🟡 only"], ["A", "🔴 Most important"], ["B", "🟡 Important"], ["C", "⚪ Ignored"]], v => set("bucket", v)),
+    sel("Category", f.cat, [["", "All categories"], ...cats.map(c => [c, c])], v => set("cat", v)),
+    sel("Industry", f.ind, [["", "All industries"], ...inds.map(c => [c, c])], v => set("ind", v)),
+    sel("Exchange", f.ex, [["all", "NSE + BSE"], ["NSE", "NSE"], ["BSE", "BSE"], ["NSE+BSE", "Filed on both"], ["SME", "SME only"]], v => set("ex", v)),
+    sel("Market cap", f.mc, [["all", "Any size"], ...Object.entries(MC).map(([k, v]) => [k, v[2]])], v => set("mc", v)),
+    el("div", { class: "f grow" }, el("label", { text: "Search" }), el("input", { type: "search", placeholder: "Company, symbol, keyword…", value: f.q, oninput: e => { f.q = e.target.value.trim().toLowerCase(); f.shown = 100; renderFilings(false); } })),
+    el("label", { class: "chk" }, el("input", { type: "checkbox", checked: f.hideRoutine, onchange: e => set("hideRoutine", e.target.checked) }), "Hide routine"),
+    el("button", { class: "btn", type: "button", onclick: () => { Object.assign(S.f, { bucket: "all", cat: "", ind: "", ex: "all", mc: "all", q: "", hideRoutine: true, shown: 100 }); rr(); } }, "Reset"),
+  );
+}
+function buildDealFilters(inds) {
+  const f = S.d, box = $("#df"), rr = () => renderDeals(true);
+  const set = (k, v) => { f[k] = v; f.shown = 100; rr(); };
+  box.replaceChildren(
+    sel("Date", f.preset, [["latest", "Latest day"], ["5d", "Last 5 trading days"], ["30d", "Last 30 days"], ["all", "All saved days"], ["custom", "Custom range…"]], v => { f.preset = v; f.shown = 100; if (v === "custom") { const [a, b] = rangeFor("deals"); f.from = f.from || a; f.to = f.to || b; } rr(); }),
+    ...dateInputs(f, rr),
+    sel("Deal", f.kind, [["all", "Bulk + block"], ["bulk", "Bulk deals"], ["block", "Block deals"]], v => set("kind", v)),
+    sel("Side", f.side, [["all", "Buy + sell"], ["BUY", "Buy"], ["SELL", "Sell"]], v => set("side", v)),
+    sel("Intraday", f.intra, [["N", "Exclude intraday"], ["all", "Include intraday"], ["Y", "Intraday only"]], v => set("intra", v)),
+    sel("Prop / HFT desks", f.prop, [["N", "Exclude"], ["all", "Include"]], v => set("prop", v)),
+    sel("Investor", f.inst, [["all", "Everyone"], ["inst", "Institutions only"]], v => set("inst", v)),
+    sel("Industry", f.ind, [["", "All industries"], ...inds.map(c => [c, c])], v => set("ind", v)),
+    el("div", { class: "f grow" }, el("label", { text: "Search" }), el("input", { type: "search", placeholder: "Investor or company…", value: f.q, oninput: e => { f.q = e.target.value.trim().toLowerCase(); f.inv = ""; f.shown = 100; renderDeals(false); } })),
+  );
+}
+
+// ---------- charts (plain HTML; values in text ink; tooltip on hover/focus) ----------
+function hbars(box, rows, opt) {
+  box.replaceChildren();
+  if (!rows.length) { box.append(el("p", { class: "empty", text: "Nothing in this selection" })); return; }
+  if (opt.stacked) box.append(el("div", { class: "legend" }, el("span", {}, el("i", { style: "background:var(--s1)" }), "Buy"), el("span", {}, el("i", { style: "background:var(--sell)" }), "Sell")));
+  const tot = r => opt.stacked ? r.a + r.b : r.v, max = Math.max(...rows.map(tot)) || 1;
+  for (const r of rows) {
+    const segs = opt.stacked
+      ? [[r.a, "var(--s1)", "Buy"], [r.b, "var(--sell)", "Sell"]].filter(s => s[0] > 0).map(([v, c, n]) => el("span", { class: "seg", style: `flex:${v} 1 0;background:${c}`, "data-v": opt.fmt(v), "data-l": `${r.label} · ${n}` }))
+      : [el("span", { class: "seg", style: "flex:1 1 0;background:var(--s1)", "data-v": opt.fmt(r.v), "data-l": r.label })];
+    const bar = el("span", { class: "bar", style: `width:calc((100% - 72px) * ${Math.max(tot(r) / max, 0.004).toFixed(4)})` }, segs);
+    const kids = [el("span", { class: "hlabel", title: r.label, text: r.label }), el("span", { class: "track" }, bar, el("span", { class: "val", text: opt.fmt(tot(r)) }))];
+    box.append(opt.onClick
+      ? el("button", { type: "button", class: "hrow" + (opt.active === r.label ? " on" : ""), "aria-pressed": String(opt.active === r.label), "aria-label": `${r.label}: ${opt.fmt(tot(r))}`, onclick: () => opt.onClick(r.label) }, kids)
+      : el("div", { class: "hrow" }, kids));
+  }
+}
+function columns(box, rows, fmt) {
+  box.replaceChildren();
+  if (!rows.length) { box.append(el("p", { class: "empty", text: "Nothing in this selection" })); return; }
+  const raw = Math.max(...rows.map(r => r.v), 1), mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => raw / s <= 4) || mag;
+  const top = Math.ceil(raw / step) * step;
+  for (let y = 0; y <= top; y += step) box.append(el("div", { class: "gl" + (y === 0 ? " base" : ""), style: `bottom:${22 + (y / top) * 148}px` }, el("span", { text: inr(y) })));
+  const every = Math.ceil(rows.length / 12);
+  rows.forEach((r, i) => box.append(el("div", { class: "col", tabindex: "0", "data-v": fmt(r.v), "data-l": r.label },
+    el("div", { class: "cbar", style: `height:${(r.v / top) * 148}px` }),
+    i % every === 0 || i === rows.length - 1 ? el("span", { class: "xl", text: r.short || r.label }) : null)));
+  box.setAttribute("aria-label", rows.map(r => `${r.label}: ${fmt(r.v)}`).join("; "));
+}
+const tip = $("#tip");
+function showTip(t, x, y) { tip.replaceChildren(el("b", { text: t.dataset.v }), el("span", { text: t.dataset.l })); tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(x + 12, innerWidth - w - 8) + "px"; tip.style.top = Math.max(8, y - h - 10) + "px"; }
+document.addEventListener("pointermove", e => { const t = e.target.closest("[data-v]"); if (t) showTip(t, e.clientX, e.clientY); else tip.hidden = true; });
+document.addEventListener("focusin", e => { const t = e.target.closest("[data-v]") || (e.target.querySelector && e.target.querySelector("[data-v]")); if (t) { const r = t.getBoundingClientRect(); showTip(t, r.left, r.top); } else tip.hidden = true; });
+document.addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+const countBy = (xs, key) => { const m = new Map(); for (const x of xs) m.set(key(x), (m.get(key(x)) || 0) + 1); return [...m].map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v); };
+const kpi = (l, v, s) => el("div", { class: "kpi" }, el("div", { class: "l", text: l }), el("div", { class: "v", text: v }), s ? el("div", { class: "s", text: s }) : null);
+
+// ---------- Filings ----------
+function passF(x, skip) {
+  const f = S.f;
+  if (f.hideRoutine && ROUTINE.has(x._cat) && f.cat !== x._cat) return false;
+  if (f.bucket !== "all") { const B = (x.b && x.b.B) || "C"; if (f.bucket === "AB" ? B === "C" : B !== f.bucket) return false; }
+  if (f.cat && skip !== "cat" && x._cat !== f.cat) return false;
+  if (f.ind && skip !== "ind" && x._ind !== f.ind) return false;
+  if (f.ex !== "all") { if (f.ex === "SME" ? !x._sme : f.ex === "NSE+BSE" ? x.ex !== "NSE+BSE" : !String(x.ex || "").includes(f.ex)) return false; }
+  if (f.mc !== "all") { const [lo, hi] = MC[f.mc]; if (x._mc == null || x._mc < lo || x._mc >= hi) return false; }
+  if (f.q && !x._text.includes(f.q)) return false;
+  return true;
+}
+async function renderFilings(reload) {
+  const range = rangeFor("filings"), days = daysIn("filings", range);
+  if (reload) { $("#v-filings").classList.add("loading"); await loadDays("filings", days); $("#v-filings").classList.remove("loading"); }
+  const all = days.flatMap(d => D.filings.get(d) || []);
+  const cats = CATS.filter(c => all.some(x => x._cat === c)), inds = [...new Set(all.map(x => x._ind))].sort((a, b) => a === "Not classified" ? 1 : b === "Not classified" ? -1 : a.localeCompare(b));
+  if (reload || !$("#ff").children.length) buildFilingFilters(cats, inds);
+  const shown = all.filter(x => passF(x)).sort((a, b) => String(b.t).localeCompare(String(a.t)));
+  // active filter pills
+  const f = S.f, pills = $("#fpills"); pills.replaceChildren();
+  const pill = (t, clear) => pills.append(el("span", { class: "pill" }, t, el("button", { type: "button", "aria-label": `Remove ${t}`, onclick: () => { clear(); f.shown = 100; renderFilings(true); } }, "✕")));
+  if (f.cat) pill(f.cat, () => { f.cat = ""; }); if (f.ind) pill(f.ind, () => { f.ind = ""; }); if (f.q) pill(`“${f.q}”`, () => { f.q = ""; });
+  // KPIs
+  const nA = shown.filter(x => x.b && x.b.B === "A").length, nB = shown.filter(x => x.b && x.b.B === "B").length;
+  $("#fk").replaceChildren(
+    kpi("Filings", inr(all.length), range[0] === range[1] ? fmtDay(range[0]) : `${fmtDay(range[0])} – ${fmtDay(range[1])}`),
+    kpi("Shown", inr(shown.length), all.length ? `${(shown.length / all.length * 100).toFixed(1)}% of filings` : "No filings saved for these dates"),
+    kpi("🔴 Most important", inr(nA), "3rdEYE alerts"),
+    kpi("🟡 Important", inr(nB), "Worth tracking"),
+  );
+  // charts: each ignores its own filter so you can see the spread and switch
+  hbars($("#c-cat"), countBy(all.filter(x => passF(x, "cat")), x => x._cat), { fmt: inr, active: f.cat, onClick: c => { f.cat = f.cat === c ? "" : c; f.shown = 100; renderFilings(true); } });
+  const indRows = countBy(all.filter(x => passF(x, "ind")), x => x._ind), unk = indRows.find(r => r.label === "Not classified");
+  hbars($("#c-ind"), indRows.filter(r => r.label !== "Not classified").slice(0, 14), { fmt: inr, active: f.ind, onClick: c => { f.ind = f.ind === c ? "" : c; f.shown = 100; renderFilings(true); } });
+  if (unk) $("#c-ind").append(el("p", { class: "note", text: `${inr(unk.v)} filings have no industry yet — your phone looks up a few dozen companies each run.` }));
+  if (range[0] === range[1]) {
+    const hrs = new Map(); for (let h = 6; h <= 23; h++) hrs.set(h, 0);
+    for (const x of shown) { const h = +String(x.t).slice(11, 13); hrs.set(h, (hrs.get(h) || 0) + 1); }
+    $("#c-trend-t").textContent = "Filings by hour"; $("#c-trend-n").textContent = `${fmtDay(range[0])}, India time`;
+    columns($("#c-trend"), [...hrs].sort((a, b) => a[0] - b[0]).map(([h, v]) => ({ label: `${String(h).padStart(2, "0")}:00–${String(h).padStart(2, "0")}:59`, short: `${h}h`, v })), v => `${inr(v)} filings`);
+  } else {
+    const per = new Map(days.map(d => [d, 0])); for (const x of shown) per.set(x._day, (per.get(x._day) || 0) + 1);
+    $("#c-trend-t").textContent = "Filings per day"; $("#c-trend-n").textContent = "Days saved by your phone";
+    columns($("#c-trend"), [...per].map(([d, v]) => ({ label: fmtDay(d), v })), v => `${inr(v)} filings`);
+  }
+  // table
+  $("#fcount").textContent = `· ${inr(shown.length)}`;
+  const box = $("#ftable"); box.replaceChildren(el("div", { class: "r head" }, ["Time", "Company", "Category", "3rdEYE", "What it says", "Filing"].map(t => el("span", { text: t }))));
+  for (const x of shown.slice(0, f.shown)) box.append(filingRowEl(x));
+  if (!shown.length) box.append(el("p", { class: "empty", text: all.length ? "No filings match these filters." : "Nothing saved for these dates yet. Your phone saves every filing from v16 onwards." }));
+  $("#fmore").hidden = shown.length <= f.shown;
+}
+function filingRowEl(x) {
+  const b = x.b || {}, co = x._co || {};
+  const meta = [x.sym && !/^\d+$/.test(x.sym) ? x.sym : null, x.bse ? `BSE ${x.bse}` : (/^\d+$/.test(x.sym || "") ? `BSE ${x.sym}` : null), x.ex, x._ind !== "Not classified" ? x._ind : null, x._mc != null ? cr(x._mc) : null, co.plp >= 25 ? `pledge ${co.plp}%` : null].filter(Boolean).join(" · ");
+  const sum = el("div", { class: "sum" });
+  if (b.B && b.B !== "C") {
+    sum.append(el("div", { class: "fact", text: b.fact || x._head }));
+    if (b.l2) sum.append(el("div", { class: "sz", text: b.l2 }));
+    if (b.why) sum.append(el("div", { class: "why", text: "Why: " + b.why }));
+    if (b.watch) sum.append(el("div", { class: "watch", text: "Watch: " + b.watch }));
+  } else {
+    sum.append(el("div", { text: x._head }));
+    if (x.s && x.s !== x._head) sum.append(el("div", { class: "why", text: x.s }));
+  }
+  const ask = b.B && b.B !== "C" ? el("a", { href: "https://claude.ai/new?q=" + encodeURIComponent(`3rdEYE deep dive: ${x.c}${x.sym ? " (" + x.sym + ")" : ""}. Filing ${x.t} on ${x.ex}: ${x.s} — ${x.h} ${x.u || ""}\nPhone brain said: ${[b.fact, b.l2, b.why, b.watch].filter(Boolean).join(" | ")}`.slice(0, 1500)), target: "_blank", rel: "noopener", text: "Ask Claude" }) : null;
+  return el("div", { class: "r" },
+    el("span", { class: "t", text: fmtTime(x.t) }),
+    el("span", { class: "co" }, el("b", { text: x.c || x.sym || "" }), el("span", { class: "meta", text: meta })),
+    el("span", { class: "catc" }, el("span", { class: "chip", text: x._cat })),
+    el("span", { class: "bdg" }, el("span", { class: "badge" }, `${BUCKET[b.B || "C"]} ${b.B && b.B !== "C" ? b.sc : ""}`.trim(), b.ty ? el("small", { text: b.ty }) : null)),
+    sum,
+    el("span", { class: "lnk" }, x.u ? el("a", { href: x.u, target: "_blank", rel: "noopener", text: "Filing ↗" }) : null, ask));
+}
+
+// ---------- Bulk & Block ----------
+function passD(x, skip) {
+  const f = S.d;
+  if (f.kind !== "all" && x.k !== f.kind) return false;
+  if (f.side !== "all" && x.side !== f.side) return false;
+  if (f.intra === "N" && x.intra) return false; if (f.intra === "Y" && !x.intra) return false;
+  if (f.prop === "N" && x.prop) return false;
+  if (f.inst === "inst" && !x.inst) return false;
+  if (f.ind && skip !== "ind" && x._ind !== f.ind) return false;
+  if (f.inv && skip !== "inv" && x.cl !== f.inv) return false;
+  if (f.q && !x._text.includes(f.q)) return false;
+  return true;
+}
+function sumBy(xs, key, top) {
+  const m = new Map();
+  for (const x of xs) { const k = key(x); const o = m.get(k) || { label: k, a: 0, b: 0, v: 0 }; if (x.side === "BUY") o.a += x.v || 0; else o.b += x.v || 0; o.v += x.v || 0; m.set(k, o); }
+  return [...m.values()].sort((a, b) => b.v - a.v).slice(0, top);
+}
+async function renderDeals(reload) {
+  const range = rangeFor("deals"), days = daysIn("deals", range);
+  if (reload) { $("#v-deals").classList.add("loading"); await loadDays("deals", days); $("#v-deals").classList.remove("loading"); }
+  const all = days.flatMap(d => D.deals.get(d) || []);
+  const inds = [...new Set(all.map(x => x._ind))].sort((a, b) => a === "Not classified" ? 1 : b === "Not classified" ? -1 : a.localeCompare(b));
+  if (reload || !$("#df").children.length) buildDealFilters(inds);
+  const f = S.d, shown = all.filter(x => passD(x)).sort((a, b) => (b._day.localeCompare(a._day)) || (b.v - a.v));
+  const buy = shown.filter(x => x.side === "BUY").reduce((t, x) => t + (x.v || 0), 0), sell = shown.filter(x => x.side === "SELL").reduce((t, x) => t + (x.v || 0), 0);
+  $("#dk").replaceChildren(
+    kpi("Bought", cr(buy), `${inr(shown.filter(x => x.side === "BUY").length)} deals`),
+    kpi("Sold", cr(sell), `${inr(shown.filter(x => x.side === "SELL").length)} deals`),
+    kpi("Net", (buy - sell >= 0 ? "+" : "−") + cr(Math.abs(buy - sell)).slice(0), "Bought minus sold"),
+    kpi("Deals", inr(shown.length), range[0] === range[1] ? fmtDay(range[0]) : `${fmtDay(range[0])} – ${fmtDay(range[1])}`),
+  );
+  const dind = sumBy(all.filter(x => passD(x, "ind")), x => x._ind, 99), dunk = dind.find(r => r.label === "Not classified");
+  hbars($("#c-dind"), dind.filter(r => r.label !== "Not classified").slice(0, 12).map(r => ({ label: r.label, v: r.v })), { fmt: v => inr(v), active: f.ind, onClick: c => { f.ind = f.ind === c ? "" : c; f.shown = 100; renderDeals(true); } });
+  if (dunk) $("#c-dind").append(el("p", { class: "note", text: `₹${inr(dunk.v)} cr of deals are in companies with no industry yet.` }));
+  hbars($("#c-dco"), sumBy(shown, x => x.c || x.sym, 12), { stacked: true, fmt: v => inr(v) });
+  hbars($("#c-dinv"), sumBy(all.filter(x => passD(x, "inv")), x => x.cl, 15), { stacked: true, fmt: v => inr(v), active: f.inv, onClick: c => { f.inv = f.inv === c ? "" : c; f.shown = 100; renderDeals(true); } });
+  $("#dcount").textContent = `· ${inr(shown.length)}`;
+  const box = $("#dtable"); box.replaceChildren(el("div", { class: "r dr head" }, ["Date", "Company", "Investor", "Side", "Type", "Quantity", "Price", "Value"].map((t, i) => el("span", { class: i >= 5 ? "num" : null, text: t }))));
+  for (const x of shown.slice(0, f.shown)) box.append(el("div", { class: "r dr" },
+    el("span", { class: "t", text: fmtDay(x._day) }),
+    el("span", { class: "co" }, el("b", { text: x.c || x.sym }), el("span", { class: "meta", text: [x.sym, x._ind !== "Not classified" ? x._ind : null, x._mc != null ? cr(x._mc) : null].filter(Boolean).join(" · ") })),
+    el("span", { class: "co" }, el("span", { class: "nm", text: x.cl || "" }), el("span", { class: "meta", text: [x.inst ? "Institution" : null, x.prop ? "Prop/HFT desk" : null, x.intra ? "Intraday (bought and sold)" : null].filter(Boolean).join(" · ") })),
+    el("span", { class: x.side === "BUY" ? "buy" : "sell", text: x.side === "BUY" ? "▲ Buy" : "▼ Sell" }),
+    el("span", { text: x.k === "block" ? "Block" : "Bulk" }),
+    el("span", { class: "num", text: inr(x.q) }),
+    el("span", { class: "num", text: x.p != null ? "₹" + inr(x.p) : "–" }),
+    el("span", { class: "num", text: cr(x.v) })));
+  if (!shown.length) box.append(el("p", { class: "empty", text: all.length ? "No deals match these filters." : "No deals saved for these dates yet." }));
+  $("#dmore").hidden = shown.length <= f.shown;
+}
+
+// ---------- tabs, boot ----------
+function setTab(t) {
+  S.tab = t;
+  for (const [k, sec] of [["filings", "#v-filings"], ["deals", "#v-deals"]]) { $(sec).hidden = k !== t; $(`#tab-${k}`).setAttribute("aria-selected", String(k === t)); }
+  try { history.replaceState(null, "", "#" + t); } catch (e) {}
+  return t === "filings" ? renderFilings(true) : renderDeals(true);
+}
+$("#tab-filings").onclick = () => setTab("filings");
+$("#tab-deals").onclick = () => setTab("deals");
+$("#fmore").onclick = () => { S.f.shown += 100; renderFilings(false); };
+$("#dmore").onclick = () => { S.d.shown += 100; renderDeals(false); };
+(async () => {
+  try {
+    const [idx, co] = await Promise.all([getJSON("data/index.json"), getJSON("data/companies.json").catch(() => ({ map: {} }))]);
+    D.index = idx; D.co = (co && co.map) || {};
+    $("#upd").textContent = idx.updatedAt ? `Updated ${fmtTime(idx.updatedAt)} IST` : "";
+    const av = availDays("filings");
+    if (av.length && !av.includes(today())) S.f.preset = av[av.length - 1] === addDays(today(), -1) ? "yesterday" : "7d";
+    await setTab(location.hash === "#deals" ? "deals" : "filings");
+  } catch (e) {
+    $("#upd").textContent = "";
+    $("#v-filings").replaceChildren(el("div", { class: "card" }, el("h3", { text: "No data yet" }), el("p", { class: "empty", text: `Couldn't load data from ${BASE}. Run LiveFilings v16 on your iPhone once; it saves the data this page reads. (${e.message})` })));
+  }
+})();
+})();
+</script>
+</body>
+</html>
