@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>3rdEYE · Filings &amp; Deals</title>
+<title>3rdEYE · Wrap, Filings &amp; Deals</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>👁️</text></svg>">
 <style>
 :root { color-scheme: light; --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --base:#c2c2c2;
-  --ring:rgba(11,11,11,.10); --s1:#257de0; --sell:#ec4647; --chip:#eef3fa; --wash:rgba(37,125,224,.08); --focus:#257de0; --good:#006c10; --bad:#c42b2c; }
+  --ring:rgba(11,11,11,.10); --s1:#257de0; --sell:#ec4647; --chip:#eef3fa; --wash:rgba(37,125,224,.08); --focus:#257de0; --good:#006c10; --bad:#c42b2c;
+  --w-page:var(--page); --w-surface:var(--surface); --w-ink:var(--ink); --w-ink2:var(--ink2); --w-line:var(--ring); --w-accent:var(--s1); --w-on-accent:#fff; --w-red:#ec4647; --w-amber:#e0a100; --w-base:#c2c2c2; --w-base2:#9e9e9e; --w-good:var(--good); --w-bad:var(--bad); --w-chip:var(--chip); --w-wash:var(--wash); }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --base:#474747;
-  --ring:rgba(255,255,255,.10); --s1:#338ced; --sell:#eb6263; --chip:#1c2633; --wash:rgba(51,140,237,.14); --focus:#519ced; --good:#53c556; --bad:#eb6263; } }
+  --ring:rgba(255,255,255,.10); --s1:#338ced; --sell:#eb6263; --chip:#1c2633; --wash:rgba(51,140,237,.14); --focus:#519ced; --good:#53c556; --bad:#eb6263;
+  --w-red:#eb6263; --w-amber:#f1c24d; --w-base:#474747; --w-base2:#6a6a6a; --w-on-accent:#0b0b0b; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -102,6 +104,7 @@ button.hrow:hover { background: var(--wash); }
   .f input[type=search] { width: 100%; }
   .f.grow { flex-basis: 100%; }
 }
+@media (max-width: 560px) { .tabs { width: 100%; overflow-x: auto; scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; } .tabs button { flex: 1 0 auto; padding: 7px 8px; font-size: 13px; } .upd { margin-left: 0; } }
 @media (max-width: 480px) { .kpi .v { font-size: 22px; } .hrow { grid-template-columns: minmax(80px, 42%) 1fr; } }
 </style>
 </head>
@@ -109,13 +112,17 @@ button.hrow:hover { background: var(--wash); }
 <header class="top">
   <div class="brand">👁️ <b>3rdEYE</b><small>NSE + BSE</small></div>
   <nav class="tabs" role="tablist" aria-label="Views">
-    <button role="tab" id="tab-filings" aria-selected="true" aria-controls="v-filings">Filings</button>
+    <button role="tab" id="tab-wrap" aria-selected="true" aria-controls="v-wrap">Wrap Daily</button>
+    <button role="tab" id="tab-wfil" aria-selected="false" aria-controls="v-wfil">Wrap Filings</button>
+    <button role="tab" id="tab-filings" aria-selected="false" aria-controls="v-filings">Filings</button>
     <button role="tab" id="tab-deals" aria-selected="false" aria-controls="v-deals">Bulk &amp; Block</button>
   </nav>
   <div class="upd" id="upd">Loading…</div>
 </header>
 <main>
-  <section id="v-filings" role="tabpanel" aria-labelledby="tab-filings">
+  <section id="v-wrap" role="tabpanel" aria-labelledby="tab-wrap"></section>
+  <section id="v-wfil" role="tabpanel" aria-labelledby="tab-wfil" hidden></section>
+  <section id="v-filings" role="tabpanel" aria-labelledby="tab-filings" hidden>
     <div class="filters" id="ff"></div>
     <div class="active-filters" id="fpills"></div>
     <div class="kpis" id="fk"></div>
@@ -231,6 +238,543 @@ function catOf(x) {
   return "Press Release / Other";
 }
 
+// 3rdEYE Wrap — one engine for both pages: the iPhone dashboard (GitHub Pages) and Claude's Live Filings page.
+// Turns one day of filings + bulk/block deals (+ board-meeting calendar, + Claude's deep notes) into
+// Wrap Daily (the day in one screen) and Wrap Filings (only the filings that matter, with connected signals).
+// Records it expects (all optional except id/c/B):
+//   filing: {id,t,day,ex,c,sym,bse,s,head,cat,ind,mc,plp,B,sc,dir,ty,fact,l2,why,watch,u}
+//   deal:   {day,k,sym,c,cl,side,q,p,v,intra,prop,inst,ind}
+//   cal:    {d:"09-Dec-2026",sym,c,p,desc,u}
+//   notes:  {brief:[..], research:[{id,why}], top:[id..], cards:{id:{what,big,why,risk,proof,B,sc,dir}}}
+const WRAP = (() => {
+  "use strict";
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const h = (tag, attrs, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : String(v));
+    }
+    for (const c of kids.flat()) if (c != null && c !== false && c !== "") e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    return e;
+  };
+  const inr = n => n == null || !isFinite(n) ? "–" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2 });
+  const cr = n => n == null || !isFinite(n) ? "–" : `₹${inr(n)} cr`;
+  const dayLong = d => { if (!d) return ""; const t = new Date(d + "T00:00:00Z"); return `${WD[t.getUTCDay()]} ${d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]}`; };
+  const clock = t => { if (!t || t.length < 16) return ""; const H = +t.slice(11, 13), M = t.slice(14, 16); return `${H % 12 || 12}:${M} ${H < 12 ? "am" : "pm"}`; };
+  const BUCKET = { A: "🔴", B: "🟡", C: "⚪" };
+  const ROUTINE = new Set(["Compliance / Routine", "Shareholder Meetings"]);
+  const SECTIONS = [
+    { key: "results", title: "Results", note: "Quarterly numbers 3rdEYE flagged", cats: ["Results"] },
+    { key: "orders", title: "Order wins", note: "Sized against yearly sales", cats: ["Order Wins"] },
+    { key: "funds", title: "Fund raising", note: "QIPs, preferential issues, rights, warrants", cats: ["Fund Raising"] },
+    { key: "corp", title: "Deals & expansion", note: "Acquisitions, JVs, capacity, business updates", cats: ["Acquisitions / Mergers", "JV / Agreements", "Capacity / New Ventures", "Business Updates"] },
+    { key: "offers", title: "Open offers, buybacks & payouts", note: "Offers, delistings, buybacks, bonus, splits", cats: ["Open Offer / Delisting", "Buyback", "Bonus / Split / Dividend"] },
+    { key: "owners", title: "Promoters & insiders", note: "SAST, insider trades, pledges", cats: ["Insider / SAST / Pledge"] },
+    { key: "mgmt", title: "Management changes", note: "Exits and appointments that matter", cats: ["Management Change"] },
+    { key: "flags", title: "Red flags", note: "Defaults, legal action, incidents, downgrades", cats: ["Default / Insolvency / Fraud", "Legal / Tax / Regulatory", "Incidents", "Orders Cancelled"], down: ["Credit Rating", "Pharma Regulatory"] },
+    { key: "good", title: "Ratings & approvals", note: "Upgrades and regulatory approvals", cats: [], up: ["Credit Rating", "Pharma Regulatory"] },
+    { key: "other", title: "Other important filings", note: "Important, but not in a group above", cats: null },
+  ];
+  const SEC = Object.fromEntries(SECTIONS.map(s => [s.key, s]));
+  function sectionOf(f) {
+    for (const s of SECTIONS) {
+      if (s.cats && s.cats.includes(f.cat)) return s.key;
+      if (s.down && s.down.includes(f.cat) && f.dir === "▼") return s.key;
+      if (s.up && s.up.includes(f.cat) && f.dir !== "▼") return s.key;
+    }
+    return "other";
+  }
+  const coKey = x => String(x.sym || x.bse || x.c || "").toUpperCase();
+  const byScore = (a, b) => ((b.sc || 0) - (a.sc || 0)) || ((a.B === "A" ? 0 : 1) - (b.B === "A" ? 0 : 1)) || String(b.t || "").localeCompare(String(a.t || ""));
+  const calDate = s => { const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})/.exec(String(s || "")); if (!m) return null; const mo = MON.findIndex(x => x.toLowerCase() === m[2].toLowerCase()); return mo < 0 ? null : `${m[3]}-${String(mo + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`; };
+  function purpose(c) {
+    const p = String(c.p || "").trim(), d = String(c.desc || "");
+    if (/financial results?/i.test(p) || /financial results?/i.test(d) && /board meeting intimation/i.test(p)) return "Results";
+    if (/buy.?back/i.test(p + " " + d)) return "Buyback";
+    if (/bonus/i.test(p + " " + d)) return "Bonus";
+    if (/split|sub-division/i.test(p + " " + d)) return "Stock split";
+    if (/dividend/i.test(p + " " + d)) return "Dividend";
+    if (/fund raising|preferential|qip|qualified institution|rights issue|warrant/i.test(p + " " + d)) return "Fund raising";
+    if (/merger|amalgamation|demerger|arrangement/i.test(p + " " + d)) return "Merger / scheme";
+    if (/rescheduled/i.test(p)) return "Rescheduled";
+    const m = /to consider (?:and approve )?(?:the )?([^.;]{4,70})/i.exec(d);
+    return m ? m[1].replace(/\s+/g, " ").trim() : (p && !/board meeting intimation/i.test(p) ? p : "Board meeting");
+  }
+
+
+  // Machine rules (the same ones as the phone brain v19 and Claude's evening build), so days saved before them read the same
+  const REFILED = /machine.?readable|legible copy|clarification\s+(?:on|regarding|in respect of|with respect to)?.{0,40}(?:submission|financial results)|reply to (?:the )?exchange'?s? (?:query|clarification|letter)|(?:exchange|nse|bse) ha[sd] sought clarification|discrepanc(?:y|ies) (?:raised|pointed out|observed|noted) by (?:the )?(?:bse|nse|exchange)|reply to clarification|correct(?:ed)? limited review report|revised (?:integrated )?(?:standalone |consolidated )?(?:un-?audited |audited )?financial results|publication of (?:the )?extracts?|extracts? of (?:the )?(?:un-?audited |audited )?(?:standalone |consolidated )?financial results|newspaper|as per (?:the )?(?:bse|nse|exchange)'?s? (?:query|letter|e-?mail)|pursuant to (?:the )?(?:bse|nse|exchange)'?s? (?:query|letter|e-?mail)/i;
+  const DAILY_BB = /daily (?:buy.?back |bb )?report|daily report|daily reporting|daily buy.?back/i, CERT_COPY = /certified true copy of (?:the )?board resolution/i;
+  const OTHER_AUDITOR = /secretarial auditor|internal auditor|cost auditor|scrutini[sz]er|tax auditor/i;
+  const SUB_CLOSE = /strik(?:e|ing)\s*-?\s*off|struck\s*-?\s*off|voluntar(?:y|ily)\s+(?:liquidat|wound|winding)|dissolution of (?:the )?(?:wholly.?owned |step.?down |foreign |overseas )?subsidiar|closure of (?:the )?(?:wholly.?owned |step.?down |foreign |overseas )?subsidiar|ceased to be (?:a )?(?:wholly.?owned |step.?down )?subsidiar/i;
+  function machineRule(f) {
+    if (f.B !== "A" && f.B !== "B") return;
+    const t = [f.s, f.h, f.head, f.fact].filter(Boolean).join(" "), ty = f.ty || "";
+    let why = null;
+    if (CERT_COPY.test(t)) why = "Procedural copy of a board resolution";
+    else if (REFILED.test(t) && (/^result/i.test(ty) || f.cat === "Results")) why = "Re-filed or queried results: no new numbers";
+    else if (DAILY_BB.test(t) && /buy.?back/i.test(`${ty} ${f.cat || ""} ${t}`)) why = "Daily buyback progress report";
+    else if (/^(?:Disruption|Insolvency)$/.test(ty) && SUB_CLOSE.test(t)) why = "A subsidiary being closed or struck off: housekeeping";
+    if (why) { f.demoted = f.B; f.B = "C"; f.why = why; return; }
+    if (ty === "Auditor resigns" && OTHER_AUDITOR.test(t) && !/statutory auditor/i.test(t)) { f.ty = "Other auditor exit"; f.dir = "◆"; f.B = "B"; f.sc = Math.min(f.sc || 40, 40); f.why = "Secretarial, internal or cost auditor changed (not the statutory auditor)"; }
+  }
+  // ---------------- model ----------------
+  function model(o) {
+    const F = (o.filings || []).slice(), cards = (o.notes && o.notes.cards) || {};
+    for (const f of F) { const n = cards[f.id]; if (n) { f.n = n; if (n.B) f.B = n.B; if (n.sc != null) f.sc = n.sc; if (n.dir) f.dir = n.dir; } else machineRule(f); f.sec = sectionOf(f); }
+    const total = o.counts ? o.counts.total : F.length, subst = o.counts ? o.counts.subst : F.filter(f => !ROUTINE.has(f.cat)).length;
+    // the same news filed several times (NSE, BSE, revised copies) counts once: keep the best-scored copy
+    const best = new Map(), matter = [];
+    for (const f of F.filter(f => f.B === "A" || f.B === "B").sort(byScore)) {
+      const k = coKey(f) + "|" + (f.ty || f.cat || ""), kept = best.get(k);
+      if (kept) { kept.more = (kept.more || 0) + 1; continue; }
+      best.set(k, f); f.more = 0; matter.push(f);
+    }
+    const red = matter.filter(f => f.B === "A");
+    // Top of the day: Claude's order if given, else 🔴 by score, one per company
+    const byId = new Map(F.map(f => [f.id, f])), seen = new Set(), top = [];
+    const pushTop = f => { if (!f || seen.has(coKey(f)) || top.length >= 7) return; seen.add(coKey(f)); top.push(f); };
+    for (const id of (o.notes && o.notes.top) || []) pushTop(byId.get(id));
+    for (const f of red) pushTop(f);
+    if (top.length < 3) for (const f of matter) pushTop(f);
+    const sections = SECTIONS.map(s => ({ ...s, rows: matter.filter(f => f.sec === s.key) })).filter(s => s.rows.length);
+    // bulk & block deals (intraday flips and prop/HFT desks left out)
+    let deals = null;
+    if (o.deals) {
+      const D = o.deals.filter(d => !d.intra && !d.prop), m = new Map();
+      for (const d of D) {
+        const k = coKey(d), r = m.get(k) || { key: k, c: d.c || d.sym, sym: d.sym, ind: d.ind, buy: 0, sell: 0, who: new Map(), inst: false };
+        const v = +d.v || 0; if (d.side === "BUY") r.buy += v; else r.sell += v;
+        r.who.set(d.cl, (r.who.get(d.cl) || 0) + (d.side === "BUY" ? v : -v)); if (d.inst) r.inst = true; m.set(k, r);
+      }
+      const rows = [...m.values()].map(r => ({ ...r, net: r.buy - r.sell, names: [...r.who].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])) }));
+      const bought = rows.reduce((t, r) => t + r.buy, 0), sold = rows.reduce((t, r) => t + r.sell, 0);
+      deals = { n: D.length, all: o.deals.length, bought, sold, buys: rows.filter(r => r.net > 0).sort((a, b) => b.net - a.net).slice(0, 6), sells: rows.filter(r => r.net < 0).sort((a, b) => a.net - b.net).slice(0, 6), byCo: new Map(rows.map(r => [r.key, r])) };
+    }
+    // board meetings coming up
+    const cal = (o.cal || []).map(c => ({ ...c, iso: calDate(c.d) })).filter(c => c.iso);
+    const calBy = new Map(); for (const c of cal) { const k = coKey(c); if (!calBy.has(k)) calBy.set(k, []); calBy.get(k).push(c); }
+    let coming = null;
+    if (o.showComing) {
+      const from = o.today || o.day, to = addDays(from, 7), g = new Map();
+      for (const c of cal.filter(c => c.iso >= from && c.iso <= to)) {
+        const k = c.iso + "|" + coKey(c), r = g.get(k) || { iso: c.iso, c: c.c, sym: c.sym, what: new Set(), u: c.u };
+        const p = purpose(c); if (p !== "Board meeting" || !r.what.size) r.what.add(p); if (p !== "Board meeting") r.what.delete("Board meeting"); g.set(k, r);
+      }
+      const rank = w => /Results|Fund raising|Buyback|Bonus|Stock split|Merger/.test([...w].join(" ")) ? 0 : 1;
+      coming = [...g.values()].sort((a, b) => a.iso.localeCompare(b.iso) || rank(a.what) - rank(b.what) || String(a.c).localeCompare(String(b.c)));
+    }
+    // connected signals for every filing that matters
+    const same = new Map(); for (const f of matter) { const k = coKey(f); same.set(k, (same.get(k) || 0) + 1); }
+    for (const f of matter) {
+      const L = [], k = coKey(f), dl = deals && (deals.byCo.get(k) || (f.bse && deals.byCo.get(String(f.bse))));
+      if (dl) L.push({ kind: dl.net >= 0 ? "buy" : "sell", text: `Bulk/block ${dl.net >= 0 ? "net buy" : "net sell"} ${cr(Math.abs(dl.net))}${dl.names[0] ? " · " + dl.names[0][0] : ""}` });
+      if (f.plp >= 25) L.push({ kind: "warn", text: `Promoter pledge ${inr(f.plp)}%` });
+      if (f.more) L.push({ kind: "info", text: `Same news filed ${f.more + 1} times today` });
+      if (same.get(k) > 1) L.push({ kind: "info", text: `${same.get(k)} different important filings today` });
+      const up = (calBy.get(k) || []).filter(c => c.iso >= (o.day || "")).slice(0, 1)[0];
+      if (up) L.push({ kind: "info", text: `Board meeting ${up.iso.slice(8, 10)} ${MON[+up.iso.slice(5, 7) - 1]}: ${purpose(up)}` });
+      f.links = L;
+    }
+    // where the action was
+    const ind = new Map(); for (const f of matter) { const k = f.ind && f.ind !== "Not classified" ? f.ind : null; if (k) ind.set(k, (ind.get(k) || 0) + 1); }
+    const inds = [...ind].map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v).slice(0, 8), noInd = matter.filter(f => !f.ind || f.ind === "Not classified").length;
+    const count = key => (sections.find(s => s.key === key) || { rows: [] }).rows.length;
+    return { day: o.day, today: o.today, updatedAt: o.updatedAt, total, subst, matter, red, top, sections, deals, coming, inds, noInd, count,
+      brief: (o.notes && o.notes.brief) || [], research: ((o.notes && o.notes.research) || []).map(r => ({ ...r, f: byId.get(r.id) })).filter(r => r.f), deep: Object.keys(cards).length };
+  }
+  const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+
+  // ---------------- shared bits ----------------
+  const badge = f => h("span", { class: "w-badge w-" + (f.B || "C") }, `${BUCKET[f.B || "C"]} ${f.sc != null && f.B !== "C" ? f.sc : ""}`.trim());
+  const arrow = f => f.dir === "▲" ? h("span", { class: "w-up", "aria-label": "positive" }, "▲") : f.dir === "▼" ? h("span", { class: "w-down", "aria-label": "negative" }, "▼") : null;
+  const metaLine = f => [f.sym && !/^\d+$/.test(f.sym) ? f.sym : null, f.bse ? `BSE ${f.bse}` : null, f.ind && f.ind !== "Not classified" ? f.ind : null, f.mc != null ? cr(f.mc) : null].filter(Boolean).join(" · ");
+  const firstLine = f => (f.n && f.n.what) || f.fact || f.head || f.s || "";
+  const clip = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length <= n ? t : t.slice(0, n).replace(/[\s,;:.(]+\S*$/, "") + "…"; };
+  const sizeLine = f => (f.n && f.n.big) || f.l2 || "";
+  const whyLine = f => (f.n && f.n.why) || f.why || "";
+  const ask = f => "https://claude.ai/new?q=" + encodeURIComponent(`3rdEYE deep dive: ${f.c}${f.sym ? " (" + f.sym + ")" : ""}. Filing ${f.t} on ${f.ex}: ${f.s} — ${f.head || ""} ${f.u || ""}\n3rdEYE said: ${[firstLine(f), sizeLine(f), whyLine(f), f.watch].filter(Boolean).join(" | ")}`.slice(0, 1500));
+
+  // ---------------- Wrap Daily ----------------
+  function renderDaily(root, m, opt) {
+    opt = opt || {};
+    const open = id => opt.onOpen && opt.onOpen(id), openSec = k => opt.onSection && opt.onSection(k);
+    const isToday = m.day === m.today;
+    const nav = h("div", { class: "w-nav" },
+      h("button", { type: "button", class: "w-navb", "aria-label": "Previous day", disabled: !opt.prev, onclick: opt.prev }, "‹"),
+      h("div", { class: "w-navt" }, h("h2", { class: "w-h2", text: `Wrap Daily · ${dayLong(m.day)}` }),
+        h("p", { class: "w-sub", text: [isToday ? "So far today" : null, m.updatedAt ? `updated ${clock(m.updatedAt)}` : null, m.deep ? `${m.deep} filings read or checked by Claude` : null].filter(Boolean).join(" · ") || " " })),
+      h("button", { type: "button", class: "w-navb", "aria-label": "Next day", disabled: !opt.next, onclick: opt.next }, "›"));
+    const kids = [nav];
+    if (!m.total) { kids.push(h("p", { class: "w-empty", text: "No filings saved for this day yet." })); root.replaceChildren(h("div", { class: "w" }, kids)); return; }
+    if (m.brief.length) kids.push(h("section", { class: "w-card w-brief" }, h("h3", { text: "The day in brief" }), h("ul", {}, m.brief.map(b => h("li", { text: b })))));
+    // funnel: from everything filed to what matters
+    const steps = [["Filings received", m.total], ["Not routine", m.subst], ["Matter (🔴 + 🟡)", m.matter.length], ["🔴 Most important", m.red.length]];
+    kids.push(h("section", { class: "w-card w-fun" },
+      h("h3", { text: `${inr(m.total)} filings → ${inr(m.matter.length)} that matter` }),
+      h("p", { class: "w-note", text: `3rdEYE kept ${m.total ? (m.matter.length / m.total * 100).toFixed(1) : 0}% of the day's filings.` }),
+      h("div", { class: "w-funnel" }, steps.map(([l, v], i) => h("div", { class: "w-fstep" },
+        h("span", { class: "w-fl", text: l }),
+        h("span", { class: "w-ft" }, h("span", { class: "w-fb w-fb" + i, style: `width:${Math.max(m.total ? v / m.total * 100 : 0, v ? 2.5 : 0).toFixed(2)}%` }), h("b", { class: "w-fv", text: inr(v) })))))));
+    const kp = (l, v, s, key) => h(key ? "button" : "div", { class: "w-kpi", type: key ? "button" : null, onclick: key ? () => openSec(key) : null }, h("span", { class: "w-kl", text: l }), h("b", { class: "w-kv", text: v }), s ? h("span", { class: "w-ks", text: s }) : null);
+    const up = k => (m.sections.find(s => s.key === k) || { rows: [] }).rows.filter(f => f.dir === "▲").length, dn = k => (m.sections.find(s => s.key === k) || { rows: [] }).rows.filter(f => f.dir === "▼").length;
+    kids.push(h("div", { class: "w-kpis" },
+      kp("Results", inr(m.count("results")), up("results") + dn("results") ? `${up("results")} ▲ · ${dn("results")} ▼` : m.count("results") ? "see the cards" : "none flagged", "results"),
+      kp("Order wins", inr(m.count("orders")), null, "orders"),
+      kp("Fund raises", inr(m.count("funds")), null, "funds"),
+      kp("Red flags", inr(m.count("flags")), null, "flags"),
+      kp("Bulk & block", m.deals ? (m.deals.bought - m.deals.sold >= 0 ? "+" : "−") + cr(Math.abs(m.deals.bought - m.deals.sold)) : "–", m.deals ? `net · ${inr(m.deals.n)} deals` : "after market close")));
+    // top of the day
+    if (m.top.length) kids.push(h("section", { class: "w-card" }, h("h3", { text: "Top of the day" }), h("p", { class: "w-note", text: m.deep ? "Ranked by Claude after reading the filings" : "3rdEYE's highest scores, one per company" }),
+      h("ol", { class: "w-top" }, m.top.map(f => h("li", {}, h("button", { type: "button", class: "w-topb", onclick: () => open(f.id) },
+        h("span", { class: "w-tl" }, badge(f), h("span", { class: "w-ty", text: (f.ty || f.cat || "") }), arrow(f)),
+        h("b", { class: "w-co", text: f.c }), h("span", { class: "w-meta", text: [metaLine(f), clock(f.t)].filter(Boolean).join(" · ") }),
+        h("span", { class: "w-fact", text: clip(firstLine(f), 170) }), sizeLine(f) ? h("span", { class: "w-size", text: clip(sizeLine(f), 140) }) : null,
+          whyLine(f) ? h("span", { class: "w-why", text: clip(whyLine(f), 160) }) : null))))));
+    if (m.research.length) kids.push(h("section", { class: "w-card w-research" }, h("h3", { text: "What 3rdEYE would research first" }), h("ol", {}, m.research.map(r => h("li", {}, h("button", { type: "button", class: "w-link", onclick: () => open(r.f.id), text: r.f.c }), " — ", r.why)))));
+    // sections
+    kids.push(h("div", { class: "w-grid" }, m.sections.map(s => h("section", { class: "w-card w-sec" },
+      h("div", { class: "w-sech" }, h("h3", { text: s.title }), h("span", { class: "w-count", text: inr(s.rows.length) })), h("p", { class: "w-note", text: s.note }),
+      h("ul", { class: "w-rows" }, s.rows.slice(0, 6).map(f => h("li", {}, h("button", { type: "button", class: "w-row", onclick: () => open(f.id) },
+        h("span", { class: "w-rt" }, badge(f), arrow(f)), h("span", { class: "w-rb" }, h("b", { text: f.c }), h("span", { class: "w-rf", text: clip(firstLine(f), 120) }), sizeLine(f) ? h("span", { class: "w-rs", text: clip(sizeLine(f), 110) }) : null))))),
+      s.rows.length > 6 ? h("button", { type: "button", class: "w-more", onclick: () => openSec(s.key), text: `All ${s.rows.length} in Wrap Filings →` }) : null))));
+    // deals
+    const dl = m.deals;
+    const dealList = (rows, side) => rows.length ? h("ul", { class: "w-rows" }, rows.map(r => h("li", { class: "w-drow" },
+      h("span", { class: "w-rb" }, h("b", { text: r.c }), h("span", { class: "w-rf", text: r.names.slice(0, 2).map(([n, v]) => `${n} ${v >= 0 ? "bought" : "sold"} ${cr(Math.abs(v))}`).join("; ") }),
+        m.matter.some(f => coKey(f) === r.key) ? h("span", { class: "w-tag", text: "Also filed today" }) : null),
+      h("b", { class: "w-dv " + side, text: (r.net >= 0 ? "+" : "−") + cr(Math.abs(r.net)) })))) : h("p", { class: "w-empty", text: side === "w-buy" ? "No net buying." : "No net selling." });
+    kids.push(h("section", { class: "w-card" }, h("h3", { text: "Bulk & block deals" }),
+      dl ? h("p", { class: "w-note", text: `${inr(dl.n)} deals after leaving out intraday flips and prop/HFT desks · bought ${cr(dl.bought)} · sold ${cr(dl.sold)}` }) : h("p", { class: "w-note", text: "Not saved for this day yet. NSE publishes bulk and block deals after the market closes." }),
+      dl ? h("div", { class: "w-two" }, h("div", {}, h("h4", { text: "Biggest net buying" }), dealList(dl.buys, "w-buy")), h("div", {}, h("h4", { text: "Biggest net selling" }), dealList(dl.sells, "w-sell"))) : null));
+    // industries
+    if (m.inds.length) {
+      const max = m.inds[0].v;
+      kids.push(h("section", { class: "w-card" }, h("h3", { text: "Where the action was" }), h("p", { class: "w-note", text: "Filings that matter, by industry" }),
+        h("div", { class: "w-bars" }, m.inds.map(r => h("div", { class: "w-barr" }, h("span", { class: "w-bl", text: r.label }), h("span", { class: "w-bt" }, h("span", { class: "w-bb", style: `width:${(r.v / max * 100).toFixed(1)}%` }), h("b", { text: inr(r.v) }))))),
+        m.noInd ? h("p", { class: "w-note", text: `${inr(m.noInd)} more in companies whose industry isn't known yet.` }) : null));
+    }
+    if (m.coming && m.coming.length) {
+      const g = new Map(); for (const c of m.coming) { if (!g.has(c.iso)) g.set(c.iso, []); g.get(c.iso).push(c); }
+      kids.push(h("section", { class: "w-card" }, h("h3", { text: "Coming up" }), h("p", { class: "w-note", text: "Board meetings in the next 7 days, from the NSE calendar" }),
+        [...g].map(([iso, rows]) => h("div", { class: "w-cal" }, h("h4", { text: dayLong(iso) }), h("ul", { class: "w-rows" }, rows.slice(0, 12).map(c => h("li", { class: "w-crow" }, h("b", { text: c.c || c.sym }), h("span", { class: "w-rf", text: [...c.what].join(", ") }))), rows.length > 12 ? h("li", { class: "w-note", text: `and ${rows.length - 12} more` }) : null)))));
+    }
+    kids.push(h("p", { class: "w-foot", text: "Research signals from filings, not investment advice." }));
+    root.replaceChildren(h("div", { class: "w" }, kids));
+  }
+
+  // ---------------- Wrap Filings ----------------
+  function card(f, opt) {
+    const n = f.n, body = h("div", { class: "w-sum" });
+    const part = (label, text, cls) => text ? h("div", { class: "w-part " + (cls || "") }, h("span", { class: "w-pl", text: label }), h("span", { class: "w-pt", text })) : null;
+    if (n) body.append(...[part("What happened", n.what), part("How big", n.big), part("Why it matters", n.why), part("What could make it wrong", n.risk), part("Proof", n.proof, "w-proof")].filter(Boolean));
+    else if (f.B !== "C") body.append(...[part("What happened", f.fact || f.head), part("How big", f.l2), part("Why it matters", f.why), part("Watch", f.watch)].filter(Boolean));
+    else body.append(part("Filing", f.head || f.s));
+    return h("article", { class: "w-fcard" + (opt.focus === f.id ? " w-focus" : ""), id: "w-" + f.id },
+      h("div", { class: "w-fh" }, badge(f), arrow(f), h("span", { class: "w-ty", text: f.ty || "" }), h("span", { class: "w-fwhen", text: [clock(f.t), f.ex].filter(Boolean).join(" · ") })),
+      h("b", { class: "w-co", text: f.c }), h("span", { class: "w-meta", text: metaLine(f) }),
+      h("div", { class: "w-chips" }, f.cat && !(f.ty && f.cat.toLowerCase().startsWith(f.ty.toLowerCase().split(" ")[0])) ? h("span", { class: "w-chip", text: f.cat }) : null, n ? h("span", { class: "w-chip w-read", text: n.label || "Read in full by Claude" }) : null),
+      body,
+      f.links && f.links.length ? h("div", { class: "w-links" }, f.links.map(l => h("span", { class: "w-lk w-lk-" + l.kind, text: l.text }))) : null,
+      h("div", { class: "w-acts" }, f.u ? h("a", { href: f.u, target: "_blank", rel: "noopener", text: "Filing ↗" }) : null, opt.ask === false ? null : h("a", { href: ask(f), target: "_blank", rel: "noopener", text: "Ask Claude ↗" })));
+  }
+  function renderFilings(root, m, st, opt) {
+    opt = opt || {};
+    const set = (k, v) => { st[k] = v; st.shown = 40; opt.onChange && opt.onChange(st); };
+    const pass = (f, skip) => (st.bucket === "AB" || f.B === st.bucket) && (skip === "sec" || !st.sec || f.sec === st.sec) && (!st.ind || f.ind === st.ind) && (!st.q || [f.c, f.sym, f.bse, f.s, f.head, f.cat, f.ind, f.ty, firstLine(f), sizeLine(f)].join(" ").toLowerCase().includes(st.q));
+    const list = m.matter.filter(f => pass(f));
+    const secCounts = new Map(); for (const f of m.matter.filter(f => pass(f, "sec"))) secCounts.set(f.sec, (secCounts.get(f.sec) || 0) + 1);
+    const inds = [...new Set(m.matter.map(f => f.ind).filter(x => x && x !== "Not classified"))].sort();
+    const ctl = h("div", { class: "w-ctl" },
+      opt.days && opt.days.length ? h("label", { class: "w-f" }, h("span", { text: "Day" }), h("select", { onchange: e => opt.onDay && opt.onDay(e.target.value) }, opt.days.map(d => h("option", { value: d, selected: d === m.day, text: dayLong(d) })))) : null,
+      h("label", { class: "w-f" }, h("span", { text: "3rdEYE" }), h("select", { onchange: e => set("bucket", e.target.value) }, [["AB", "🔴 + 🟡"], ["A", "🔴 Most important"], ["B", "🟡 Important"]].map(([v, t]) => h("option", { value: v, selected: v === st.bucket, text: t })))),
+      inds.length ? h("label", { class: "w-f" }, h("span", { text: "Industry" }), h("select", { onchange: e => set("ind", e.target.value) }, [["", "All industries"], ...inds.map(i => [i, i])].map(([v, t]) => h("option", { value: v, selected: v === st.ind, text: t })))) : null,
+      h("label", { class: "w-f w-grow" }, h("span", { text: "Search" }), h("input", { type: "search", value: st.q || "", placeholder: "Company, symbol, keyword…", oninput: e => { st.q = e.target.value.trim().toLowerCase(); st.shown = 40; opt.onChange && opt.onChange(st, true); } })));
+    const chips = h("div", { class: "w-secs", role: "toolbar", "aria-label": "Groups" },
+      h("button", { type: "button", class: "w-sc" + (!st.sec ? " on" : ""), "aria-pressed": String(!st.sec), onclick: () => set("sec", "") }, "All ", h("span", { text: inr([...secCounts.values()].reduce((a, b) => a + b, 0)) })),
+      SECTIONS.filter(s => secCounts.get(s.key)).map(s => h("button", { type: "button", class: "w-sc" + (st.sec === s.key ? " on" : ""), "aria-pressed": String(st.sec === s.key), onclick: () => set("sec", st.sec === s.key ? "" : s.key) }, s.title + " ", h("span", { text: inr(secCounts.get(s.key)) }))));
+    const out = [h("h2", { class: "w-h2", text: `Wrap Filings · ${dayLong(m.day)}` }), h("p", { class: "w-sub", text: `${inr(m.matter.length)} of ${inr(m.total)} filings matter${m.deep ? ` · ${m.deep} read or checked by Claude` : ""}. Each card shows what happened, how big it is, why it matters and the company's other signals.` }), ctl, chips];
+    if (!list.length) out.push(h("p", { class: "w-empty", text: m.matter.length ? "Nothing matches these filters." : "No filings that matter on this day yet." }));
+    const shown = list.slice(0, Math.max(st.shown || 40, opt.focus ? list.findIndex(f => f.id === opt.focus) + 1 : 0));
+    if (st.sec || st.q) out.push(h("div", { class: "w-cards" }, shown.map(f => card(f, opt))));
+    else for (const s of SECTIONS) { const rows = shown.filter(f => f.sec === s.key); if (rows.length) out.push(h("h3", { class: "w-gh", text: `${s.title} · ${inr(list.filter(f => f.sec === s.key).length)}` }), h("div", { class: "w-cards" }, rows.map(f => card(f, opt)))); }
+    if (list.length > shown.length) out.push(h("button", { type: "button", class: "w-more w-moreb", onclick: () => { st.shown = (st.shown || 40) + 40; opt.onChange && opt.onChange(st, true); }, text: `Show more (${inr(list.length - shown.length)} left)` }));
+    out.push(h("p", { class: "w-foot", text: "Research signals from filings, not investment advice." }));
+    root.replaceChildren(h("div", { class: "w" }, out));
+    if (opt.focus) { const e = root.querySelector("#w-" + CSS.escape(opt.focus)); if (e) e.scrollIntoView({ block: "center" }); }
+  }
+
+  // ---------------- shared controls ----------------
+  const pick = (label, value, opts, on) => h("label", { class: "w-f" }, h("span", { text: label }), h("select", { onchange: e => on(e.target.value) }, opts.map(([v, t]) => h("option", { value: v, selected: v === value, text: t }))));
+  const searchBox = (st, ph, onChange) => h("label", { class: "w-f w-grow" }, h("span", { text: "Search" }), h("input", { type: "search", value: st.q || "", placeholder: ph, oninput: e => { st.q = e.target.value.trim().toLowerCase(); st.shown = 40; onChange(st, true); } }));
+  const kpiBox = (l, v, s) => h("div", { class: "w-kpi" }, h("span", { class: "w-kl", text: l }), h("b", { class: "w-kv", text: v }), s ? h("span", { class: "w-ks", text: s }) : null);
+  const PERIODS = [["latest", "Latest day"], ["5d", "Last 5 days"], ["30d", "Last 30 days"]];
+  const span = days => !days || !days.length ? "" : days.length === 1 ? dayLong(days[0]) : `${dayLong(days[0])} – ${dayLong(days[days.length - 1])}`;
+  const sgn = v => (v >= 0 ? "+" : "−") + cr(Math.abs(v));
+
+  // ---------------- Bulk & Block ----------------
+  // rows: deals of every day in the period; st: {period, kind, side, who, intra, prop, q, shown}
+  function renderDeals(root, rows, st, opt) {
+    opt = opt || {};
+    const ch = (k, v) => { st[k] = v; st.shown = 40; opt.onChange && opt.onChange(st); };
+    const pass = d => (st.kind === "all" || d.k === st.kind) && (st.side === "all" || d.side === st.side) && (st.who !== "inst" || d.inst) && (st.intra === "Y" || !d.intra) && (st.prop === "Y" || !d.prop)
+      && (!st.q || [d.c, d.sym, d.cl, d.ind].join(" ").toLowerCase().includes(st.q));
+    const list = rows.filter(pass).sort((a, b) => String(b.day).localeCompare(String(a.day)) || (b.v || 0) - (a.v || 0));
+    const bought = list.filter(d => d.side === "BUY").reduce((t, d) => t + (+d.v || 0), 0), sold = list.filter(d => d.side !== "BUY").reduce((t, d) => t + (+d.v || 0), 0);
+    const agg = (key, label) => { const m = new Map(); for (const d of list) { const k = key(d), r = m.get(k) || { k, label: label(d), buy: 0, sell: 0, n: 0, other: new Map() }; const v = +d.v || 0; if (d.side === "BUY") r.buy += v; else r.sell += v; r.n++; m.set(k, r); } return [...m.values()].map(r => ({ ...r, net: r.buy - r.sell })); };
+    const byCo = agg(d => coKey(d), d => d.c || d.sym), byInv = agg(d => d.cl, d => d.cl);
+    for (const d of list) { const r = byCo.find(x => x.k === coKey(d)); if (r) r.other.set(d.cl, (r.other.get(d.cl) || 0) + (d.side === "BUY" ? +d.v || 0 : -(+d.v || 0))); }
+    const coRow = (r, side) => h("li", { class: "w-drow" }, h("span", { class: "w-rb" }, h("b", { text: r.label }), h("span", { class: "w-rf", text: [...r.other].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([n, v]) => `${n} ${v >= 0 ? "bought" : "sold"} ${cr(Math.abs(v))}`).join("; ") }),
+      opt.filed && opt.filed.has(r.k) ? h("span", { class: "w-tag", text: "Filed something that matters" }) : null), h("b", { class: "w-dv " + side, text: sgn(r.net) }));
+    const buys = byCo.filter(r => r.net > 0).sort((a, b) => b.net - a.net).slice(0, 8), sells = byCo.filter(r => r.net < 0).sort((a, b) => a.net - b.net).slice(0, 8);
+    const inv = byInv.sort((a, b) => (b.buy + b.sell) - (a.buy + a.sell)).slice(0, 10), big = list.slice().sort((a, b) => (b.v || 0) - (a.v || 0)).slice(0, 6);
+    const pl = (n, w) => `${inr(n)} ${w}${n === 1 ? "" : "s"}`;
+    const out = [h("h2", { class: "w-h2", text: "Bulk & block deals" }), h("p", { class: "w-sub", text: `${span(opt.days)} · from NSE, saved daily by your iPhone` }),
+      h("div", { class: "w-ctl" }, pick("Period", st.period, PERIODS, v => opt.onPeriod && opt.onPeriod(v)), pick("Deal", st.kind, [["all", "Bulk + block"], ["bulk", "Bulk"], ["block", "Block"]], v => ch("kind", v)),
+        pick("Side", st.side, [["all", "Buy + sell"], ["BUY", "Buy"], ["SELL", "Sell"]], v => ch("side", v)), pick("Investor", st.who, [["all", "Everyone"], ["inst", "Institutions only"]], v => ch("who", v)),
+        pick("Intraday flips", st.intra, [["N", "Leave out"], ["Y", "Include"]], v => ch("intra", v)), pick("Prop / HFT desks", st.prop, [["N", "Leave out"], ["Y", "Include"]], v => ch("prop", v)), searchBox(st, "Investor or company…", opt.onChange)),
+      h("div", { class: "w-kpis" }, kpiBox("Bought", cr(bought), `${inr(list.filter(d => d.side === "BUY").length)} deals`), kpiBox("Sold", cr(sold), `${inr(list.filter(d => d.side !== "BUY").length)} deals`), kpiBox("Net", sgn(bought - sold), "bought minus sold"), kpiBox("Companies", inr(byCo.length), `${inr(list.length)} deals`))];
+    if (!rows.length) { out.push(h("p", { class: "w-empty", text: "No deals saved for this period yet. NSE publishes them after the market closes." })); root.replaceChildren(h("div", { class: "w" }, out)); return; }
+    out.push(h("div", { class: "w-two" }, h("section", { class: "w-card" }, h("h3", { text: "Biggest net buying" }), buys.length ? h("ul", { class: "w-rows" }, buys.map(r => coRow(r, "w-buy"))) : h("p", { class: "w-empty", text: "No net buying." })),
+      h("section", { class: "w-card" }, h("h3", { text: "Biggest net selling" }), sells.length ? h("ul", { class: "w-rows" }, sells.map(r => coRow(r, "w-sell"))) : h("p", { class: "w-empty", text: "No net selling." }))));
+    out.push(h("section", { class: "w-card" }, h("h3", { text: "Biggest single deals" }), h("p", { class: "w-note", text: "Large block deals often have a buyer and a seller of the same size, so they cancel out in the lists above" }),
+      h("ul", { class: "w-rows" }, big.map(d => h("li", { class: "w-drow" }, h("span", { class: "w-rb" }, h("b", { text: d.c || d.sym }), h("span", { class: "w-rf", text: `${d.cl} ${d.side === "BUY" ? "bought" : "sold"} ${inr(d.q)} shares${d.p != null ? " at ₹" + inr(d.p) : ""} · ${d.k === "block" ? "block" : "bulk"} deal · ${dayLong(d.day)}` })), h("b", { class: "w-dv " + (d.side === "BUY" ? "w-buy" : "w-sell"), text: cr(d.v) }))))));
+    out.push(h("section", { class: "w-card" }, h("h3", { text: "Most active investors" }), h("p", { class: "w-note", text: "Tap a name to see only their deals" }),
+      h("ul", { class: "w-rows" }, inv.map(r => h("li", {}, h("button", { type: "button", class: "w-row", onclick: () => { st.q = String(r.k).toLowerCase(); st.shown = 40; opt.onChange && opt.onChange(st); } },
+        h("span", { class: "w-rb" }, h("b", { text: r.label }), h("span", { class: "w-rs", text: `${pl(r.n, "deal")} · bought ${cr(r.buy)} · sold ${cr(r.sell)}` }))))))));
+    out.push(h("h3", { class: "w-gh", text: `Every deal · ${inr(list.length)}` }), h("div", { class: "w-cards" }, list.slice(0, st.shown || 40).map(d => h("article", { class: "w-fcard" },
+      h("div", { class: "w-fh" }, h("b", { class: d.side === "BUY" ? "w-buy" : "w-sell", text: d.side === "BUY" ? "▲ Buy" : "▼ Sell" }), h("span", { class: "w-ty", text: d.k === "block" ? "Block deal" : "Bulk deal" }), h("span", { class: "w-fwhen", text: dayLong(d.day) })),
+      h("b", { class: "w-co", text: d.c || d.sym }), h("span", { class: "w-meta", text: [d.sym, d.ind && d.ind !== "Not classified" ? d.ind : null].filter(Boolean).join(" · ") }),
+      h("div", { class: "w-part" }, h("span", { class: "w-pl", text: [d.inst ? "Institution" : null, d.prop ? "Prop / HFT desk" : null, d.intra ? "Bought and sold the same day" : null].filter(Boolean).join(" · ") || "Investor" }), h("span", { class: "w-pt", text: d.cl || "" })),
+      h("span", { class: "w-size", text: `${inr(d.q)} shares${d.p != null ? " at ₹" + inr(d.p) : ""} = ${cr(d.v)}` })))));
+    if (list.length > (st.shown || 40)) out.push(h("button", { type: "button", class: "w-more w-moreb", onclick: () => { st.shown = (st.shown || 40) + 40; opt.onChange && opt.onChange(st, true); }, text: `Show more (${inr(list.length - (st.shown || 40))} left)` }));
+    out.push(h("p", { class: "w-foot", text: "Research signals from filings, not investment advice." }));
+    root.replaceChildren(h("div", { class: "w" }, out));
+  }
+
+  // ---------------- Insider trades ----------------
+  // rows: {day,t,sym,c,person,cat,type,mode,shares,value(₹ cr),price,pre,post,from,to,u,src}
+  const PROMO = /promoter/i, MGMT = /director|kmp|key managerial|designated|ceo|cfo|managing/i;
+  function renderInsider(root, rows, st, opt) {
+    opt = opt || {};
+    const ch = (k, v) => { st[k] = v; st.shown = 40; opt.onChange && opt.onChange(st); };
+    const isBuy = r => /buy|acqui|purchase/i.test(r.type || ""), isSell = r => /sell|sale|dispos/i.test(r.type || "");
+    const pass = r => (st.side === "all" || (st.side === "Buy" ? isBuy(r) : st.side === "Sell" ? isSell(r) : !isBuy(r) && !isSell(r)))
+      && (st.who === "all" || (st.who === "promoter" ? PROMO.test(r.cat || "") : st.who === "mgmt" ? MGMT.test(r.cat || "") : /institution/i.test(r.cat || "")))
+      && (st.mode !== "market" || /market/i.test(r.mode || "") && !/off/i.test(r.mode || ""))
+      && (!st.q || [r.c, r.sym, r.person, r.cat, r.type, r.mode].join(" ").toLowerCase().includes(st.q));
+    const isInst = r => /institution/i.test(r.cat || "");
+    rows = st.who === "inst" ? rows : rows.filter(r => !isInst(r));
+    const list = rows.filter(pass).sort((a, b) => String(b.t || b.day).localeCompare(String(a.t || a.day)) || (b.value || 0) - (a.value || 0));
+    const money = (v, est) => v ? (est ? "≈" : "") + cr(v) : "value not given";
+    const sum = xs => xs.reduce((t, r) => t + (+r.value || 0), 0);
+    const buys = list.filter(isBuy), sells = list.filter(isSell);
+    const promoMkt = rows.filter(r => isBuy(r) && PROMO.test(r.cat || "") && /market/i.test(r.mode || "") && !/off/i.test(r.mode || ""));
+    const byCo = new Map(); for (const r of rows.filter(isBuy)) { const k = coKey(r), o = byCo.get(k) || { c: r.c, sym: r.sym, people: new Set(), value: 0, n: 0, est: false }; o.people.add(r.person); o.value += +r.value || 0; if (r.est) o.est = true; o.n++; byCo.set(k, o); }
+    const cluster = [...byCo.values()].filter(o => o.people.size >= 2).sort((a, b) => b.people.size - a.people.size || b.value - a.value);
+    const pm = new Map(); for (const r of promoMkt) { const k = coKey(r), o = pm.get(k) || { c: r.c, sym: r.sym, people: new Set(), value: 0, shares: 0, post: null, est: false }; o.people.add(r.person); o.value += +r.value || 0; o.shares += +r.shares || 0; if (r.est) o.est = true; if (r.post != null) o.post = r.post; pm.set(k, o); }
+    const promoList = [...pm.values()].sort((a, b) => b.value - a.value);
+    const bigSells = rows.filter(isSell).sort((a, b) => (b.value || 0) - (a.value || 0)).slice(0, 8);
+    const out = [h("h2", { class: "w-h2", text: "Insider trades" }), h("p", { class: "w-sub", text: `${span(opt.days)} · from insider-trade forms (SEBI PIT Reg 7) and substantial-holder disclosures (SAST Reg 29)` }),
+      h("div", { class: "w-ctl" }, pick("Period", st.period, PERIODS, v => opt.onPeriod && opt.onPeriod(v)), pick("Trade", st.side, [["all", "All"], ["Buy", "Buys"], ["Sell", "Sells"], ["other", "Pledges, gifts, other"]], v => ch("side", v)),
+        pick("Who", st.who, [["all", "Everyone"], ["promoter", "Promoters & group"], ["mgmt", "Directors & KMP"], ["inst", "Institutions"]], v => ch("who", v)), pick("How", st.mode, [["all", "Any way"], ["market", "Open market only"]], v => ch("mode", v)), searchBox(st, "Company or person…", opt.onChange)),
+      h("div", { class: "w-kpis" }, kpiBox(st.who === "inst" ? "Institution buying" : "Insider buying", (buys.some(r => r.est) ? "≈" : "") + cr(sum(buys)), `${inr(buys.length)} trades`), kpiBox(st.who === "inst" ? "Institution selling" : "Insider selling", (sells.some(r => r.est) ? "≈" : "") + cr(sum(sells)), `${inr(sells.length)} trades`), kpiBox("Promoter market buys", inr(promoMkt.length), `${inr(pm.size)} companies`), kpiBox("Companies", inr(new Set(list.map(coKey)).size), `${inr(list.length)} disclosures`))];
+    if (!rows.length) { out.push(h("p", { class: "w-empty", text: "No insider trades saved for this period yet." })); root.replaceChildren(h("div", { class: "w" }, out)); return; }
+    const coLi = (o, line) => h("li", { class: "w-drow" }, h("span", { class: "w-rb" }, h("b", { text: o.c || o.sym }), h("span", { class: "w-rf", text: line })), h("b", { class: "w-dv w-buy", text: money(o.value, o.est) }));
+    out.push(h("div", { class: "w-two" },
+      h("section", { class: "w-card" }, h("h3", { text: "Promoters buying in the open market" }), h("p", { class: "w-note", text: "Their own money, at market prices" }), promoList.length ? h("ul", { class: "w-rows" }, promoList.slice(0, 8).map(o => coLi(o, `${[...o.people].slice(0, 2).join(", ")}${o.people.size > 2 ? ` +${o.people.size - 2}` : ""} · ${inr(o.shares)} shares${o.post != null ? ` · now ${inr(o.post)}%` : ""}`))) : h("p", { class: "w-empty", text: "None in this period." })),
+      h("section", { class: "w-card" }, h("h3", { text: "Cluster buying" }), h("p", { class: "w-note", text: "Two or more insiders buying the same stock" }), cluster.length ? h("ul", { class: "w-rows" }, cluster.slice(0, 8).map(o => coLi(o, `${o.people.size} buyers: ${[...o.people].slice(0, 3).join(", ")}`))) : h("p", { class: "w-empty", text: "None in this period." }))));
+    if (bigSells.length) out.push(h("section", { class: "w-card" }, h("h3", { text: "Biggest insider sales" }), h("ul", { class: "w-rows" }, bigSells.map(r => h("li", { class: "w-drow" }, h("span", { class: "w-rb" }, h("b", { text: r.c || r.sym }), h("span", { class: "w-rf", text: `${r.person} (${r.cat || "insider"}) · ${r.mode || ""}${r.post != null ? ` · now ${inr(r.post)}%` : ""}` })), h("b", { class: "w-dv w-sell", text: r.value ? "−" + money(r.value, r.est) : "value not given" }))))));
+    out.push(h("h3", { class: "w-gh", text: `Every disclosure · ${inr(list.length)}` }), h("div", { class: "w-cards" }, list.slice(0, st.shown || 40).map(r => h("article", { class: "w-fcard" },
+      h("div", { class: "w-fh" }, h("b", { class: isBuy(r) ? "w-buy" : isSell(r) ? "w-sell" : "w-ty", text: isBuy(r) ? "▲ " + (r.type || "Buy") : isSell(r) ? "▼ " + (r.type || "Sell") : (r.type || "Other") }), h("span", { class: "w-ty", text: r.src || "" }), h("span", { class: "w-fwhen", text: [r.t ? clock(r.t) : null, dayLong(r.day)].filter(Boolean).join(" · ") })),
+      h("b", { class: "w-co", text: r.c || r.sym }), h("span", { class: "w-meta", text: [r.sym, r.ind && r.ind !== "Not classified" ? r.ind : null, r.mc != null ? cr(r.mc) : null].filter(Boolean).join(" · ") }),
+      h("div", { class: "w-part" }, h("span", { class: "w-pl", text: r.cat || "Insider" }), h("span", { class: "w-pt", text: r.person || "" })),
+      h("span", { class: "w-size", text: [r.shares != null ? `${inr(r.shares)} shares` : null, r.value ? money(r.value, r.est) : null, r.price != null ? `at ₹${inr(r.price)}` : null, r.mode ? `via ${r.mode}` : null].filter(Boolean).join(" · ") }),
+      r.pre != null || r.post != null ? h("span", { class: "w-why", text: `Holding ${r.pre != null ? inr(r.pre) + "%" : "?"} → ${r.post != null ? inr(r.post) + "%" : "?"}${r.from ? ` · traded ${r.from}${r.to && r.to !== r.from ? " to " + r.to : ""}` : ""}` }) : null,
+      r.u ? h("div", { class: "w-acts" }, h("a", { href: r.u, target: "_blank", rel: "noopener", text: "Disclosure ↗" })) : null))));
+    if (list.length > (st.shown || 40)) out.push(h("button", { type: "button", class: "w-more w-moreb", onclick: () => { st.shown = (st.shown || 40) + 40; opt.onChange && opt.onChange(st, true); }, text: `Show more (${inr(list.length - (st.shown || 40))} left)` }));
+    if (opt.unread) out.push(h("p", { class: "w-note", text: opt.unread }));
+    out.push(h("p", { class: "w-foot", text: "Research signals from filings, not investment advice." }));
+    root.replaceChildren(h("div", { class: "w" }, out));
+  }
+
+  // ---------------- Mutual fund desk ----------------
+  // What fund houses traded in bulk & block deals (NSE), plus funds crossing 5% of a company (SAST Reg 29).
+  const AMCS = [["SBI", /\bsbi\b/], ["HDFC", /\bhdfc\b/], ["ICICI Prudential", /icici pru/], ["Nippon India", /nippon/], ["Kotak Mahindra", /kotak/],
+    ["Aditya Birla Sun Life", /aditya birla|\babsl\b|birla sun ?life/], ["Axis", /\baxis\b/], ["Mirae Asset", /mirae/], ["UTI", /\buti\b/], ["DSP", /\bdsp\b/],
+    ["Tata", /\btata\b/], ["Franklin Templeton", /franklin/], ["Motilal Oswal", /motilal/], ["Bandhan", /bandhan/], ["Invesco", /invesco/], ["Edelweiss", /edelweiss/],
+    ["Canara Robeco", /canara robeco/], ["Quant", /\bquant\b/], ["PPFAS", /ppfas|parag parikh/], ["WhiteOak Capital", /white ?oak/], ["Baroda BNP Paribas", /baroda bnp|bnp paribas/],
+    ["Bajaj Finserv", /bajaj finserv/], ["Sundaram", /sundaram/], ["HSBC", /\bhsbc\b/], ["LIC", /\blic\b/], ["Union", /\bunion\b/], ["360 ONE", /360 ?one|\biifl\b/],
+    ["Mahindra Manulife", /mahindra manulife|mahindra mutual/], ["PGIM India", /\bpgim\b/], ["ITI", /\biti\b/], ["JM Financial", /\bjm financial\b/], ["Helios", /\bhelios\b/], ["Samco", /\bsamco\b/],
+    ["Navi", /\bnavi\b/], ["Old Bridge", /old bridge/], ["Groww", /\bgroww\b/], ["Zerodha", /zerodha/], ["Trust", /\btrust ?mf\b|\btrust mutual/], ["Shriram", /shriram/],
+    ["Quantum", /\bquantum\b/], ["Taurus", /\btaurus\b/], ["Bank of India", /bank of india/], ["NJ", /\bnj\b/], ["Unifi", /\bunifi\b/], ["Jio BlackRock", /jio ?blackrock/], ["Angel One", /angel one/]];
+  // Only Indian mutual funds: "XYZ MUTUAL FUND" or a known fund house's trustee account ("HDFC TRUSTEE CO LTD A/C HDFC ... FUND").
+  // Foreign "asset management" firms, AMC own-book/PMS accounts, insurers and corporate trustees are left out.
+  const MF_TRUSTEE = /trustee\s+(?:company|co|pvt|private|ltd|limited)\b.{0,40}\ba\s*\/\s*c\b.*\bfund\b/, CORP_TRUSTEE = /trustee services|trusteeship|vistra|catalyst|beacon/;
+  function fundHouse(name) {   // "NIPPON LIFE INDIA TRUSTEE LTD-A/C NIPPON INDIA SMALL CAP FUND" → "Nippon India"
+    const s = String(name || "").toLowerCase(), mf = /mutual\s*fund|\bmf\b/.test(s), tr = !mf && !CORP_TRUSTEE.test(s) && MF_TRUSTEE.test(s);
+    if (!mf && !tr) return null;
+    if (/insurance|assurance|pension|provident/.test(s) && !mf) return null;
+    for (const [n, re] of AMCS) if (re.test(s)) return n;
+    if (!mf) return null;
+    const m = /^(.+?)\s+(?:mutual\s*fund|mf\b)/.exec(s);
+    return m ? m[1].replace(/\b(?:limited|ltd|private|pvt|company|co)\b\.?/g, "").trim().replace(/\b\w/g, c => c.toUpperCase()) || null : null;
+  }
+  const scheme = n => { const m = /(?:a\s*\/\s*c|\s-)\s*([^-]*?\bfund\b[^-]*)$/i.exec(String(n || "")); return m ? m[1].trim().toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : null; };
+  // mf: {deals:[deal rows of the period], sast:[insider rows, any kind], plan:[..]}; st: {period, side, q, shown}
+  function renderMF(root, mf, st, opt) {
+    opt = opt || {}; mf = mf || {}; st = st || { period: "5d", side: "all", q: "", shown: 40 };
+    const ch = (k, v) => { st[k] = v; st.shown = 40; opt.onChange && opt.onChange(st); };
+    const val = d => +d.v || 0;
+    const all = (mf.deals || []).filter(d => !d.intra).map(d => ({ ...d, fh: fundHouse(d.cl), sch: scheme(d.cl) })).filter(d => d.fh);
+    const pass = d => (st.side === "all" || d.side === st.side) && (!st.q || [d.c, d.sym, d.cl, d.fh, d.ind].join(" ").toLowerCase().includes(st.q));
+    const list = all.filter(pass).sort((a, b) => String(b.day).localeCompare(String(a.day)) || val(b) - val(a));
+    const bought = list.filter(d => d.side === "BUY").reduce((t, d) => t + val(d), 0), sold = list.filter(d => d.side !== "BUY").reduce((t, d) => t + val(d), 0);
+    const byStock = new Map(), byHouse = new Map();
+    for (const d of list) {
+      const k = coKey(d), r = byStock.get(k) || { k, c: d.c || d.sym, sym: d.sym, ind: d.ind, buy: 0, sell: 0, hb: new Map(), hs: new Map() }, buy = d.side === "BUY";
+      if (buy) { r.buy += val(d); r.hb.set(d.fh, (r.hb.get(d.fh) || 0) + val(d)); } else { r.sell += val(d); r.hs.set(d.fh, (r.hs.get(d.fh) || 0) + val(d)); }
+      byStock.set(k, r);
+      const f = byHouse.get(d.fh) || { fh: d.fh, buy: 0, sell: 0, n: 0, co: new Map() };
+      if (buy) f.buy += val(d); else f.sell += val(d); f.n++; f.co.set(d.c || d.sym, (f.co.get(d.c || d.sym) || 0) + (buy ? val(d) : -val(d))); byHouse.set(d.fh, f);
+    }
+    const stocks = [...byStock.values()].map(r => ({ ...r, net: r.buy - r.sell })), houses = [...byHouse.values()].map(r => ({ ...r, net: r.buy - r.sell })).sort((a, b) => (b.buy + b.sell) - (a.buy + a.sell));
+    const top = (m, k) => { const a = [...m].sort((x, y) => y[1] - x[1]).map(([n]) => n); return a.slice(0, k).join(", ") + (a.length > k ? ` +${a.length - k} more` : ""); };
+    const buys = stocks.filter(r => r.net > 0).sort((a, b) => b.net - a.net).slice(0, 8), sells = stocks.filter(r => r.net < 0).sort((a, b) => a.net - b.net).slice(0, 8);
+    const crowd = stocks.filter(r => r.hb.size >= 2 || r.hs.size >= 2).sort((a, b) => Math.max(b.hb.size, b.hs.size) - Math.max(a.hb.size, a.hs.size) || (b.buy + b.sell) - (a.buy + a.sell)).slice(0, 8);
+    const sast = (mf.sast || []).map(r => ({ ...r, fh: fundHouse(r.person) })).filter(r => r.fh).sort((a, b) => String(b.t || b.day).localeCompare(String(a.t || a.day)));
+    const pl = (n, w) => `${inr(n)} ${w}${n === 1 ? "" : "s"}`;
+    const out = [h("h2", { class: "w-h2", text: "Mutual fund moves" }),
+      h("p", { class: "w-sub", text: `${span(opt.days)} · fund houses' bulk & block deals on NSE, and funds crossing 5% of a company` }),
+      h("div", { class: "w-ctl" }, pick("Period", st.period, PERIODS, v => opt.onPeriod && opt.onPeriod(v)), pick("Side", st.side, [["all", "Buy + sell"], ["BUY", "Buy"], ["SELL", "Sell"]], v => ch("side", v)),
+        searchBox(st, "Fund house or company…", opt.onChange)),
+      h("div", { class: "w-kpis" }, kpiBox("Funds bought", cr(bought), pl(list.filter(d => d.side === "BUY").length, "deal")), kpiBox("Funds sold", cr(sold), pl(list.filter(d => d.side !== "BUY").length, "deal")),
+        kpiBox("Net", sgn(bought - sold), "bought minus sold"), kpiBox("Fund houses", inr(houses.length), pl(stocks.length, "stock")))];
+    if (!list.length) out.push(h("p", { class: "w-empty", text: all.length ? "No fund deals match these filters." : "No fund-house bulk or block deals in this period." }));
+    else {
+      const stockRow = (r, side) => h("li", { class: "w-drow" }, h("span", { class: "w-rb" }, h("b", { text: r.c }), h("span", { class: "w-rf", text: side === "w-buy" ? top(r.hb, 3) : top(r.hs, 3) }),
+        r.ind && r.ind !== "Not classified" ? h("span", { class: "w-rs", text: r.ind }) : null), h("b", { class: "w-dv " + side, text: sgn(r.net) }));
+      out.push(h("div", { class: "w-two" },
+        h("section", { class: "w-card" }, h("h3", { text: "Stocks fund houses bought" }), buys.length ? h("ul", { class: "w-rows" }, buys.map(r => stockRow(r, "w-buy"))) : h("p", { class: "w-empty", text: "No net buying." })),
+        h("section", { class: "w-card" }, h("h3", { text: "Stocks fund houses sold" }), sells.length ? h("ul", { class: "w-rows" }, sells.map(r => stockRow(r, "w-sell"))) : h("p", { class: "w-empty", text: "No net selling." }))));
+      if (crowd.length) out.push(h("section", { class: "w-card" }, h("h3", { text: "Several fund houses in one stock" }), h("p", { class: "w-note", text: "Two or more fund houses on the same side of a stock" }),
+        h("ul", { class: "w-rows" }, crowd.map(r => { const b = r.hb.size >= r.hs.size; return h("li", { class: "w-drow" }, h("span", { class: "w-rb" }, h("b", { text: r.c }),
+          h("span", { class: "w-rf", text: `${b ? r.hb.size : r.hs.size} fund houses ${b ? "bought" : "sold"}: ${top(b ? r.hb : r.hs, 4)}` })), h("b", { class: "w-dv " + (b ? "w-buy" : "w-sell"), text: cr(b ? r.buy : r.sell) })); }))));
+      out.push(h("section", { class: "w-card" }, h("h3", { text: "By fund house" }), h("p", { class: "w-note", text: "Tap a fund house to see only its deals" }),
+        h("ul", { class: "w-rows" }, houses.slice(0, 12).map(f => h("li", {}, h("button", { type: "button", class: "w-row", onclick: () => { st.q = f.fh.toLowerCase(); st.shown = 40; opt.onChange && opt.onChange(st); } },
+          h("span", { class: "w-rb" }, h("b", { text: `${f.fh} · ${sgn(f.net)}` }), h("span", { class: "w-rs", text: `${pl(f.n, "deal")} · bought ${cr(f.buy)} · sold ${cr(f.sell)}` }),
+            h("span", { class: "w-rf", text: [...f.co].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([c, x]) => `${c} ${x >= 0 ? "+" : "−"}${cr(Math.abs(x))}`).join(" · ") }))))))));
+    }
+    if (sast.length) out.push(h("section", { class: "w-card" }, h("h3", { text: "Funds crossing 5% of a company" }), h("p", { class: "w-note", text: "From SAST Reg 29 filings in the last 30 days: a fund going above or below 5%, or moving 2% or more" }),
+      h("ul", { class: "w-rows" }, sast.slice(0, 10).map(r => h("li", { class: "w-drow" }, h("span", { class: "w-rb" }, h("b", { text: r.c || r.sym }),
+        h("span", { class: "w-rf", text: `${r.fh} ${/sell|sale|dispos/i.test(r.type || "") ? "sold" : "bought"}${r.post != null ? ` · now ${inr(r.post)}%` : ""} · ${dayLong(r.day)}` })),
+        h("b", { class: "w-dv " + (/sell|sale|dispos/i.test(r.type || "") ? "w-sell" : "w-buy"), text: r.shares != null ? `${inr(r.shares)} sh` : "" }))))));
+    if (list.length) {
+      out.push(h("h3", { class: "w-gh", text: `Every fund deal · ${inr(list.length)}` }), h("div", { class: "w-cards" }, list.slice(0, st.shown || 40).map(d => h("article", { class: "w-fcard" },
+        h("div", { class: "w-fh" }, h("b", { class: d.side === "BUY" ? "w-buy" : "w-sell", text: d.side === "BUY" ? "▲ Buy" : "▼ Sell" }), h("span", { class: "w-ty", text: d.k === "block" ? "Block deal" : "Bulk deal" }), h("span", { class: "w-fwhen", text: dayLong(d.day) })),
+        h("b", { class: "w-co", text: d.c || d.sym }), h("span", { class: "w-meta", text: [d.sym, d.ind && d.ind !== "Not classified" ? d.ind : null].filter(Boolean).join(" · ") }),
+        h("div", { class: "w-part" }, h("span", { class: "w-pl", text: d.fh }), h("span", { class: "w-pt", text: d.sch || d.cl || "" })),
+        h("span", { class: "w-size", text: `${inr(d.q)} shares${d.p != null ? " at ₹" + inr(d.p) : ""} = ${cr(d.v)}` })))));
+      if (list.length > (st.shown || 40)) out.push(h("button", { type: "button", class: "w-more w-moreb", onclick: () => { st.shown = (st.shown || 40) + 40; opt.onChange && opt.onChange(st, true); }, text: `Show more (${inr(list.length - (st.shown || 40))} left)` }));
+    }
+    if (mf.plan && mf.plan.length) out.push(h("section", { class: "w-card w-brief" }, h("h3", { text: "What this desk can't see yet" }), h("ul", {}, mf.plan.map(t => h("li", { text: t })))));
+    out.push(h("p", { class: "w-foot", text: "Research signals from filings, not investment advice." }));
+    root.replaceChildren(h("div", { class: "w" }, out));
+  }
+
+  // ---------------- styles (each page sets the --w-* colours) ----------------
+  const CSS_TEXT = `
+.w{display:flex;flex-direction:column;gap:12px}
+.w-h2{font:650 clamp(20px,4.4vw,26px)/1.15 var(--w-font-h,inherit);margin:0;color:var(--w-ink)}
+.w-sub,.w-note{color:var(--w-ink2);font-size:13px;margin:2px 0 0}
+.w-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}
+.w-navt{text-align:center;min-width:0}
+.w-navb{width:44px;height:44px;border-radius:12px;border:1px solid var(--w-line);background:var(--w-surface);color:var(--w-ink);font-size:24px;line-height:1;cursor:pointer}
+.w-navb[disabled]{opacity:.35;cursor:default}
+.w-card{background:var(--w-surface);border:1px solid var(--w-line);border-radius:14px;padding:14px;min-width:0}
+.w-card h3{margin:0;font:650 16px/1.25 var(--w-font-h,inherit);color:var(--w-ink)}
+.w-card h4{margin:10px 0 4px;font-size:13px;color:var(--w-ink2);font-weight:600}
+.w-brief ul{margin:8px 0 0;padding-left:18px;display:grid;gap:6px}
+.w-brief{border-left:4px solid var(--w-accent)}
+.w-funnel{display:grid;gap:6px;margin-top:10px}
+.w-fstep{display:grid;grid-template-columns:minmax(96px,34%) minmax(0,1fr);gap:10px;align-items:center;font-size:13px}
+.w-fl{color:var(--w-ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-ft{display:flex;align-items:center;gap:8px;min-width:0}
+.w-fb{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--w-base)}
+.w-fb2{background:var(--w-amber)}.w-fb3{background:var(--w-red)}.w-fb1{background:var(--w-base2,var(--w-base))}
+.w-fv{font-variant-numeric:tabular-nums;font-size:13px}
+.w-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.w-kpi{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--w-surface);border:1px solid var(--w-line);border-radius:12px;padding:10px 12px;color:var(--w-ink);font:inherit;min-height:44px}
+button.w-kpi{cursor:pointer}button.w-kpi:hover{background:var(--w-wash)}
+.w-kl,.w-ks{font-size:12px;color:var(--w-ink2)}.w-kv{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.w-top{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.w-topb,.w-row{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;border:0;background:transparent;color:var(--w-ink);font:inherit;cursor:pointer;border-radius:10px}
+.w-topb{padding:10px;border:1px solid var(--w-line)}
+.w-topb:hover,.w-row:hover{background:var(--w-wash)}
+.w-tl,.w-fh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.w-badge{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.w-ty{font-size:12px;color:var(--w-ink2);font-weight:600}
+.w-up{color:var(--w-good);font-size:12px}.w-down{color:var(--w-bad);font-size:12px}
+.w-co{font-size:15px}.w-meta{font-size:12px;color:var(--w-ink2);overflow-wrap:anywhere}
+.w-fact{font-weight:560;overflow-wrap:anywhere}.w-size{overflow-wrap:anywhere}.w-why{font-size:13px;color:var(--w-ink2);overflow-wrap:anywhere}
+.w-research ol{margin:8px 0 0;padding-left:20px;display:grid;gap:6px}
+.w-link{border:0;background:none;padding:0;color:var(--w-accent);font:inherit;font-weight:650;cursor:pointer;text-decoration:underline}
+.w-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.w-sech{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.w-count{font-weight:700;color:var(--w-ink2);font-variant-numeric:tabular-nums}
+.w-rows{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px}
+.w-row{flex-direction:row;gap:10px;padding:8px 6px;min-height:44px}
+.w-rt{flex:none;width:58px;display:flex;gap:4px;align-items:baseline}
+.w-rb{display:flex;flex-direction:column;min-width:0;gap:1px}
+.w-rf{font-size:13px;overflow-wrap:anywhere}.w-rs{font-size:12px;color:var(--w-ink2);overflow-wrap:anywhere}
+.w-more{border:0;background:none;color:var(--w-accent);font:inherit;font-weight:600;cursor:pointer;padding:10px 6px 2px;min-height:44px}
+.w-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.w-drow{display:flex;justify-content:space-between;gap:10px;padding:8px 2px;border-top:1px solid var(--w-line)}
+.w-dv{white-space:nowrap;font-variant-numeric:tabular-nums;flex:none;margin-left:auto}.w-drow>.w-rb{flex:1 1 auto}.w-buy{color:var(--w-good)}.w-sell{color:var(--w-bad)}
+.w-tag{align-self:flex-start;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--w-chip);color:var(--w-ink);margin-top:2px}
+.w-bars{display:grid;gap:4px;margin-top:8px}
+.w-barr{display:grid;grid-template-columns:minmax(90px,38%) minmax(0,1fr);gap:10px;align-items:center;font-size:13px}
+.w-bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-bt{display:flex;align-items:center;gap:6px;min-width:0}
+.w-bb{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--w-accent);min-width:3px}
+.w-cal h4{margin-top:12px}.w-crow{display:flex;flex-direction:column;padding:6px 2px;border-top:1px solid var(--w-line)}
+.w-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.w-f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--w-ink2);min-width:0}
+.w-f select,.w-f input{height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--w-line);background:var(--w-surface);color:var(--w-ink);font-family:inherit;font-size:16px;min-width:0;max-width:100%}
+.w-grow{flex:1 1 200px}.w-grow input{width:100%}
+.w-secs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.w-secs::-webkit-scrollbar{display:none}
+.w-sc{flex:none;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--w-line);background:var(--w-surface);color:var(--w-ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.w-sc span{color:var(--w-ink2);font-weight:700;margin-left:2px}
+.w-sc.on{background:var(--w-ink);color:var(--w-page);border-color:var(--w-ink)}.w-sc.on span{color:var(--w-page);opacity:.8}
+.w-gh{margin:8px 0 0;font:650 15px var(--w-font-h,inherit);color:var(--w-ink)}
+.w-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:10px}
+.w-fcard{display:flex;flex-direction:column;gap:4px;background:var(--w-surface);border:1px solid var(--w-line);border-radius:14px;padding:12px 14px;min-width:0}
+.w-focus{box-shadow:0 0 0 3px var(--w-accent)}
+.w-fwhen{margin-left:auto;font-size:12px;color:var(--w-ink2);white-space:nowrap}
+.w-chips{display:flex;flex-wrap:wrap;gap:6px}
+.w-chip{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--w-chip);color:var(--w-ink)}
+.w-read{background:var(--w-accent);color:var(--w-on-accent,#fff)}
+.w-sum{display:grid;gap:6px;margin-top:4px}
+.w-part{display:grid;gap:1px}.w-pl{font-size:11px;font-weight:700;color:var(--w-ink2);text-transform:none}
+.w-pt{overflow-wrap:anywhere}.w-proof .w-pt{font-size:12px;color:var(--w-ink2)}
+.w-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.w-lk{font-size:12px;padding:2px 8px;border-radius:8px;border:1px solid var(--w-line)}
+.w-lk-buy{color:var(--w-good)}.w-lk-sell{color:var(--w-bad)}.w-lk-warn{color:var(--w-bad);font-weight:600}
+.w-acts{display:flex;gap:16px;margin-top:6px;font-size:13px}.w-acts a{color:var(--w-accent);font-weight:600;min-height:32px;display:inline-flex;align-items:center}
+.w-moreb{align-self:center;border:1px solid var(--w-line);border-radius:10px;padding:0 16px;background:var(--w-surface)}
+.w-empty{color:var(--w-ink2);margin:6px 0}
+.w-foot{color:var(--w-ink2);font-size:12px;text-align:center;margin:8px 0 0}
+@media (max-width:700px){.w-grid,.w-two{grid-template-columns:minmax(0,1fr)}.w-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.w-kv{font-size:20px}}
+@media (prefers-reduced-motion:no-preference){.w-focus{animation:wflash 1.4s ease-out 1}@keyframes wflash{from{box-shadow:0 0 0 6px var(--w-accent)}}}
+`;
+  let styled = false;
+  function style() { if (styled) return; styled = true; const s = document.createElement("style"); s.textContent = CSS_TEXT; document.head.append(s); }
+  return { model, renderDaily, renderFilings, renderDeals, renderInsider, renderMF, style, SECTIONS, sectionOf, dayLong, addDays, coKey, fundHouse, machineRule };
+})();
+
 const P = new URLSearchParams(location.search);
 const REPO = P.get("repo") || "yp-lion/3rdEye-feed";
 const BASE = P.get("base") || `https://raw.githubusercontent.com/${REPO}/main/`;
@@ -256,9 +800,10 @@ const BUCKET = { A: "🔴", B: "🟡", C: "⚪" };
 const ROUTINE = new Set(["Compliance / Routine", "Shareholder Meetings"]);
 const MC = { micro: [0, 100, "Below ₹100 cr"], small: [100, 1000, "₹100–1,000 cr"], mid: [1000, 10000, "₹1,000–10,000 cr"], large: [10000, 100000, "₹10,000 cr–1 lakh cr"], mega: [100000, 1e12, "Above ₹1 lakh cr"] };
 
-const D = { index: null, co: {}, filings: new Map(), deals: new Map() };
+const D = { index: null, co: {}, filings: new Map(), deals: new Map(), cal: undefined };
 const S = {
-  tab: "filings",
+  tab: "wrap",
+  w: { day: "", bucket: "AB", sec: "", ind: "", q: "", shown: 40, focus: null },
   f: { preset: "today", from: "", to: "", bucket: "all", cat: "", ind: "", ex: "all", mc: "all", q: "", hideRoutine: true, shown: 100 },
   d: { preset: "latest", from: "", to: "", kind: "all", side: "all", intra: "N", prop: "N", inst: "all", ind: "", q: "", inv: "", shown: 100 },
 };
@@ -516,13 +1061,48 @@ async function renderDeals(reload) {
   $("#dmore").hidden = shown.length <= f.shown;
 }
 
+// ---------- Wrap Daily + Wrap Filings (shared engine: wrap.js) ----------
+const wrapRec = x => { const b = x.b || {}, co = x._co || {}; return { id: x.id || (x.u || "") + x.t, t: x.t, day: x._day, ex: x.ex, c: x.c || x.sym, sym: x.sym, bse: x.bse, s: x.s, head: x._head, cat: x._cat, ind: x._ind, mc: x._mc, plp: co.plp, B: b.B || "C", sc: b.sc, dir: b.dir, ty: b.ty, fact: b.fact, l2: b.l2, why: b.why, watch: b.watch, u: x.u }; };
+const wrapDeal = x => ({ day: x._day, k: x.k, sym: x.sym, c: x.c, cl: x.cl, side: x.side, q: x.q, p: x.p, v: x.v, intra: x.intra, prop: x.prop, inst: x.inst, ind: x._ind });
+function wrapDefaultDay() {
+  const av = availDays("filings"), last = av[av.length - 1] || today();
+  const istHour = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+  return last === today() && istHour < 9 && av.length > 1 ? av[av.length - 2] : last;   // early morning: yesterday's full day
+}
+async function wrapModel() {
+  const w = S.w; if (!w.day) w.day = wrapDefaultDay();
+  await Promise.all([loadDays("filings", [w.day]), (D.index.deals || {})[w.day] != null ? loadDays("deals", [w.day]) : null,
+    D.cal === undefined ? getJSON("data/calendar.json").then(c => { D.cal = (c && c.items) || []; }).catch(() => { D.cal = null; }) : null]);
+  const isToday = w.day === today();
+  return WRAP.model({ day: w.day, today: today(), updatedAt: isToday ? D.index.updatedAt : null, showComing: w.day === availDays("filings").slice(-1)[0],
+    filings: (D.filings.get(w.day) || []).map(wrapRec), deals: (D.index.deals || {})[w.day] != null ? (D.deals.get(w.day) || []).map(wrapDeal) : null, cal: D.cal || [] });
+}
+function stepDay(n) { const av = availDays("filings"), i = av.indexOf(S.w.day); return i < 0 ? null : av[i + n] || null; }
+async function renderWrap() {
+  $("#v-wrap").classList.add("loading"); const m = await wrapModel(); $("#v-wrap").classList.remove("loading");
+  const go = d => () => { S.w.day = d; renderWrap(); window.scrollTo({ top: 0 }); };
+  WRAP.renderDaily($("#v-wrap"), m, { prev: stepDay(-1) ? go(stepDay(-1)) : null, next: stepDay(1) ? go(stepDay(1)) : null,
+    onOpen: id => { Object.assign(S.w, { bucket: "AB", sec: "", ind: "", q: "", shown: 40, focus: id }); setTab("wfil"); },
+    onSection: k => { Object.assign(S.w, { bucket: "AB", sec: k, ind: "", q: "", shown: 40, focus: null }); setTab("wfil"); window.scrollTo({ top: 0 }); } });
+}
+async function renderWrapFilings() {
+  $("#v-wfil").classList.add("loading"); const m = await wrapModel(); $("#v-wfil").classList.remove("loading");
+  const focus = S.w.focus; S.w.focus = null;
+  WRAP.renderFilings($("#v-wfil"), m, S.w, { focus, days: availDays("filings").slice().reverse(),
+    onDay: d => { S.w.day = d; S.w.shown = 40; renderWrapFilings(); },
+    onChange: (st, keepFocus) => { renderWrapFilings().then(() => { if (keepFocus) { const i = $("#v-wfil input[type=search]"); if (i && document.activeElement !== i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }); } });
+}
+
 // ---------- tabs, boot ----------
+const TABS = { wrap: "#v-wrap", wfil: "#v-wfil", filings: "#v-filings", deals: "#v-deals" };
 function setTab(t) {
   S.tab = t;
-  for (const [k, sec] of [["filings", "#v-filings"], ["deals", "#v-deals"]]) { $(sec).hidden = k !== t; $(`#tab-${k}`).setAttribute("aria-selected", String(k === t)); }
+  for (const [k, sec] of Object.entries(TABS)) { $(sec).hidden = k !== t; $(`#tab-${k}`).setAttribute("aria-selected", String(k === t)); }
   try { history.replaceState(null, "", "#" + t); } catch (e) {}
-  return t === "filings" ? renderFilings(true) : renderDeals(true);
+  return t === "wrap" ? renderWrap() : t === "wfil" ? renderWrapFilings() : t === "filings" ? renderFilings(true) : renderDeals(true);
 }
+$("#tab-wrap").onclick = () => setTab("wrap");
+$("#tab-wfil").onclick = () => setTab("wfil");
 $("#tab-filings").onclick = () => setTab("filings");
 $("#tab-deals").onclick = () => setTab("deals");
 $("#fmore").onclick = () => { S.f.shown += 100; renderFilings(false); };
@@ -534,10 +1114,13 @@ $("#dmore").onclick = () => { S.d.shown += 100; renderDeals(false); };
     $("#upd").textContent = idx.updatedAt ? `Updated ${fmtTime(idx.updatedAt)} IST` : "";
     const av = availDays("filings");
     if (av.length && !av.includes(today())) S.f.preset = av[av.length - 1] === addDays(today(), -1) ? "yesterday" : "7d";
-    await setTab(location.hash === "#deals" ? "deals" : "filings");
+    WRAP.style();
+    const h = location.hash.slice(1);
+    await setTab(TABS[h] ? h : "wrap");
   } catch (e) {
     $("#upd").textContent = "";
-    $("#v-filings").replaceChildren(el("div", { class: "card" }, el("h3", { text: "No data yet" }), el("p", { class: "empty", text: `Couldn't load data from ${BASE}. Run LiveFilings v16 on your iPhone once; it saves the data this page reads. (${e.message})` })));
+    for (const k of Object.keys(TABS)) $(TABS[k]).hidden = k !== "wrap";
+    $("#v-wrap").replaceChildren(el("div", { class: "card" }, el("h3", { text: "No data yet" }), el("p", { class: "empty", text: `Couldn't load data from ${BASE}. Run LiveFilings on your iPhone once; it saves the data this page reads. (${e.message})` })));
   }
 })();
 })();
