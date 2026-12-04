@@ -308,6 +308,8 @@ const WRAP = (() => {
   const REFILED = /machine.?readable|legible copy|clarification\s+(?:on|regarding|in respect of|with respect to)?.{0,40}(?:submission|financial results)|reply to (?:the )?exchange'?s? (?:query|clarification|letter)|(?:exchange|nse|bse) ha[sd] sought clarification|discrepanc(?:y|ies) (?:raised|pointed out|observed|noted) by (?:the )?(?:bse|nse|exchange)|reply to clarification|correct(?:ed)? limited review report|revised (?:integrated )?(?:standalone |consolidated )?(?:un-?audited |audited )?financial results|publication of (?:the )?extracts?|extracts? of (?:the )?(?:un-?audited |audited )?(?:standalone |consolidated )?financial results|newspaper|as per (?:the )?(?:bse|nse|exchange)'?s? (?:query|letter|e-?mail)|pursuant to (?:the )?(?:bse|nse|exchange)'?s? (?:query|letter|e-?mail)/i;
   const DAILY_BB = /daily (?:buy.?back |bb )?report|daily report|daily reporting|daily buy.?back/i, CERT_COPY = /certified true copy of (?:the )?board resolution/i;
   const OTHER_AUDITOR = /secretarial auditor|internal auditor|cost auditor|scrutini[sz]er|tax auditor/i;
+  const CIRP_STEP = /prospective resolution applicant|expression of interest|\beoi\b|form\s*g\b|list of (?:creditors|claims)|claims? (?:received|admitted|collated)|information memorandum|progress (?:report|update)|extension of (?:the )?(?:cirp|insolvency resolution process)|cirp period|evaluation matrix|request for resolution plans?|\brfrp\b/i;
+  const CIRP_BIG = /approv\w* (?:of )?(?:the )?resolution plan|resolution plan[^.]{0,60}approv|admi(?:tted|ssion)[^.]{0,60}(?:cirp|insolvency)|commence\w* (?:of )?(?:the )?(?:cirp|corporate insolvency)|liquidation order|order(?:ed)? (?:the )?liquidation/i;
   const SUB_CLOSE = /strik(?:e|ing)\s*-?\s*off|struck\s*-?\s*off|voluntar(?:y|ily)\s+(?:liquidat|wound|winding)|dissolution of (?:the )?(?:wholly.?owned |step.?down |foreign |overseas )?subsidiar|closure of (?:the )?(?:wholly.?owned |step.?down |foreign |overseas )?subsidiar|ceased to be (?:a )?(?:wholly.?owned |step.?down )?subsidiar/i;
   function machineRule(f) {
     if (f.B !== "A" && f.B !== "B") return;
@@ -318,6 +320,7 @@ const WRAP = (() => {
     else if (DAILY_BB.test(t) && /buy.?back/i.test(`${ty} ${f.cat || ""} ${t}`)) why = "Daily buyback progress report";
     else if (/^(?:Disruption|Insolvency)$/.test(ty) && SUB_CLOSE.test(t)) why = "A subsidiary being closed or struck off: housekeeping";
     if (why) { f.demoted = f.B; f.B = "C"; f.why = why; return; }
+    if (ty === "Insolvency" && CIRP_STEP.test(t) && !CIRP_BIG.test(t)) { f.ty = "Insolvency update"; f.dir = "▼"; f.B = "B"; f.sc = Math.min(f.sc || 40, 40); f.why = "A step in an insolvency process already under way"; return; }
     if (ty === "Auditor resigns" && OTHER_AUDITOR.test(t) && !/statutory auditor/i.test(t)) { f.ty = "Other auditor exit"; f.dir = "◆"; f.B = "B"; f.sc = Math.min(f.sc || 40, 40); f.why = "Secretarial, internal or cost auditor changed (not the statutory auditor)"; }
   }
   // ---------------- model ----------------
